@@ -9,6 +9,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   
+  <!-- Firebase SDK (v9 compat) desde CDN -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  
   <!-- Google Fonts & Font Awesome Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -180,6 +184,163 @@
       0% { opacity: 0.5; transform: scale(0.9); }
       50% { opacity: 1; transform: scale(1.1); }
       100% { opacity: 0.5; transform: scale(0.9); }
+    }
+
+    /* Firebase Status Indicator Pill */
+    .firebase-status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .firebase-status-pill.online {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #34d399;
+    }
+
+    .firebase-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .firebase-status-pill.online .firebase-dot {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    /* Database Modal and Tabs Styles */
+    .modal-box.wide {
+      width: 820px;
+      max-width: 95vw;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .db-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+    }
+
+    .db-tab-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .db-tab-btn:hover {
+      background: rgba(56, 189, 248, 0.1);
+      color: #fff;
+    }
+
+    .db-tab-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--primary-glow);
+      color: var(--primary-glow);
+    }
+
+    .db-tab-content {
+      display: none;
+      overflow-y: auto;
+      max-height: 52vh;
+      padding-right: 4px;
+    }
+
+    .db-tab-content.active {
+      display: block;
+    }
+
+    .db-tab-content::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .db-tab-content::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.3);
+      border-radius: 4px;
+    }
+
+    .db-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.76rem;
+      font-family: 'Fira Code', monospace;
+    }
+
+    .db-table th {
+      text-align: left;
+      padding: 9px 10px;
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--primary-glow);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .db-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      color: var(--text);
+    }
+
+    .db-table tr:hover td {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .badge-granted {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.68rem;
+    }
+
+    .badge-denied {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.68rem;
+    }
+
+    .badge-locked {
+      background: rgba(220, 38, 38, 0.3);
+      color: #fca5a5;
+      border: 1px solid rgba(220, 38, 38, 0.4);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.68rem;
     }
 
     /* Left Sidebar: Keypad, RFID & Wires */
@@ -690,10 +851,17 @@
       </div>
 
       <div class="header-actions">
+        <div class="firebase-status-pill" id="firebase-status" onclick="openDatabaseTab('tab-db-config')" title="Estado de Firebase. Clic para configurar credenciales">
+          <div class="firebase-dot" id="firebase-dot"></div>
+          <span id="firebase-status-text">Firebase: Local</span>
+        </div>
         <div class="system-status-pill" id="status-badge">
           <div class="status-dot"></div>
           <span id="status-text">REPOSO</span>
         </div>
+        <button class="view-btn" onclick="openDatabasePanel()" title="Base de Datos en Tiempo Real (Logs y Usuarios)">
+          <i class="fa-solid fa-database"></i> Base de Datos
+        </button>
         <button class="view-btn" onclick="resetEsp32Hardware()" title="Pulsar Botón EN (Reinicio de Hardware)">
           <i class="fa-solid fa-rotate-right"></i> Reiniciar ESP32
         </button>
@@ -884,10 +1052,180 @@
     </div>
   </div>
 
+  <!-- Realtime Database Modal (Firebase Integration) -->
+  <div class="modal-overlay" id="database-modal">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h2><i class="fa-solid fa-database"></i> Base de Datos en Tiempo Real (Firebase Cloud Sync)</h2>
+        <button class="view-btn" onclick="closeDatabasePanel()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Tabs Navigation -->
+      <div class="db-tabs">
+        <button class="db-tab-btn active" id="btn-tab-logs" onclick="switchDbTab('tab-db-logs')">
+          <i class="fa-solid fa-clock-rotate-left"></i> Logs de Auditoría (<span id="db-logs-count">0</span>)
+        </button>
+        <button class="db-tab-btn" id="btn-tab-users" onclick="switchDbTab('tab-db-users')">
+          <i class="fa-solid fa-users"></i> Usuarios y Tarjetas (<span id="db-users-count">3</span>)
+        </button>
+        <button class="db-tab-btn" id="btn-tab-remote" onclick="switchDbTab('tab-db-remote')">
+          <i class="fa-solid fa-wifi"></i> Control Remoto IoT
+        </button>
+        <button class="db-tab-btn" id="btn-tab-config" onclick="switchDbTab('tab-db-config')">
+          <i class="fa-solid fa-gear"></i> Configuración Firebase
+        </button>
+      </div>
+
+      <!-- Tab 1: Access Logs -->
+      <div class="db-tab-content active" id="tab-db-logs">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th>Fecha / Hora</th>
+              <th>Usuario</th>
+              <th>Método</th>
+              <th>Credencial</th>
+              <th>Resultado</th>
+              <th>Sincronización</th>
+            </tr>
+          </thead>
+          <tbody id="db-logs-tbody">
+            <!-- Rellenado dinámicamente -->
+          </tbody>
+        </table>
+        <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.72rem; color:var(--text-muted); font-family:'Fira Code', monospace;">
+            * Los registros se sincronizan automáticamente en Firebase Realtime Database.
+          </span>
+          <button class="view-btn" onclick="clearDatabaseLogs()"><i class="fa-solid fa-trash"></i> Limpiar Logs</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Users and Cards Management -->
+      <div class="db-tab-content" id="tab-db-users">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Rol</th>
+              <th>PIN</th>
+              <th>RFID UID</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="db-users-tbody">
+            <!-- Rellenado dinámicamente -->
+          </tbody>
+        </table>
+
+        <!-- Formulario para agregar usuario -->
+        <div style="margin-top:16px; padding:12px; background:rgba(0,0,0,0.3); border-radius:8px; border:1px solid rgba(255,255,255,0.08);">
+          <div style="font-size:0.8rem; font-weight:700; color:var(--primary-glow); margin-bottom:10px;">
+            <i class="fa-solid fa-user-plus"></i> Registrar Nuevo Usuario en la Base de Datos
+          </div>
+          <div style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap:8px; align-items:end;">
+            <div>
+              <label style="font-size:0.7rem; color:var(--text-muted);">Nombre Completo:</label>
+              <input type="text" id="new-user-name" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="Ej: Dr. Roberto Ruiz">
+            </div>
+            <div>
+              <label style="font-size:0.7rem; color:var(--text-muted);">Rol:</label>
+              <select id="new-user-role" class="form-control" style="font-size:0.78rem; padding:6px 8px;">
+                <option value="Operador">Operador</option>
+                <option value="Seguridad">Seguridad</option>
+                <option value="Admin">Admin</option>
+                <option value="Visita">Visita</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.7rem; color:var(--text-muted);">PIN (4-6 dígitos):</label>
+              <input type="text" id="new-user-pin" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="Ej: 4321" maxlength="6">
+            </div>
+            <div>
+              <label style="font-size:0.7rem; color:var(--text-muted);">RFID UID:</label>
+              <input type="text" id="new-user-uid" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="Ej: 2B:3C:4D:5E" maxlength="11">
+            </div>
+            <div>
+              <button class="btn-primary" onclick="addUserToDatabase()" style="padding:7px 12px; font-size:0.78rem;">
+                <i class="fa-solid fa-plus"></i> Añadir
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: IoT Remote Control -->
+      <div class="db-tab-content" id="tab-db-remote">
+        <div style="display:flex; flex-direction:column; gap:16px; padding:10px;">
+          <div style="background:rgba(2, 132, 199, 0.1); border:1px solid rgba(56, 189, 248, 0.3); border-radius:10px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <h3 style="font-size:1rem; color:#fff; margin-bottom:4px;">
+                  <i class="fa-solid fa-cloud"></i> Apertura Remota Cloud-to-Device
+                </h3>
+                <p style="font-size:0.76rem; color:var(--text-muted);">
+                  Actualiza el nodo <code style="color:#38bdf8;">/control_remoto/comando = 'ABRIR'</code> en Firebase. El ESP32 reacciona en tiempo real activando la chapa.
+                </p>
+              </div>
+              <button class="btn-primary" onclick="triggerRemoteUnlock()" style="background:#10b981; font-size:0.9rem; padding:10px 20px;">
+                <i class="fa-solid fa-lock-open"></i> Abrir Chapa Remotamente
+              </button>
+            </div>
+          </div>
+
+          <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:16px;">
+            <h4 style="font-size:0.85rem; color:#e2e8f0; margin-bottom:8px;">
+              <i class="fa-solid fa-shield-halved"></i> Modo de Seguridad Remoto
+            </h4>
+            <div style="display:flex; gap:10px;">
+              <button class="view-btn" onclick="setSecurityModeRemote('NORMAL')">
+                <i class="fa-solid fa-circle-check" style="color:#10b981;"></i> Modo Normal
+              </button>
+              <button class="view-btn" onclick="setSecurityModeRemote('BLOQUEADO')">
+                <i class="fa-solid fa-triangle-exclamation" style="color:#ef4444;"></i> Bloqueo de Emergencia
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Firebase Configuration -->
+      <div class="db-tab-content" id="tab-db-config">
+        <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:12px; line-height:1.4;">
+          Introduce aquí las credenciales de tu proyecto de Firebase (disponibles en <strong>Configuración del Proyecto &rarr; Tus apps &rarr; Web</strong> en Firebase Console). Si no las introduces, el sistema funciona en modo de <strong>Simulación Local Reactiva</strong> sin perder ninguna funcionalidad.
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label style="font-size:0.72rem; color:var(--text-muted);">API Key (apiKey):</label>
+            <input type="text" id="fb-apiKey" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="AIzaSy...">
+          </div>
+          <div class="form-group">
+            <label style="font-size:0.72rem; color:var(--text-muted);">Project ID (projectId):</label>
+            <input type="text" id="fb-projectId" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="mi-proyecto-esp32">
+          </div>
+          <div class="form-group">
+            <label style="font-size:0.72rem; color:var(--text-muted);">Database URL (databaseURL):</label>
+            <input type="text" id="fb-databaseURL" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="https://mi-proyecto-default-rtdb.firebaseio.com">
+          </div>
+          <div class="form-group">
+            <label style="font-size:0.72rem; color:var(--text-muted);">Auth Domain (authDomain):</label>
+            <input type="text" id="fb-authDomain" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="mi-proyecto.firebaseapp.com">
+          </div>
+        </div>
+        <div class="modal-foot" style="margin-top:14px;">
+          <button class="btn-secondary" onclick="useMockDatabase()">Usar Simulación Local</button>
+          <button class="btn-primary" onclick="saveFirebaseCredentials()">Guardar y Conectar a Firebase</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
   <!-- MAIN SCRIPT -->
   <script>
     /* =====================================================================
-       1. VARIABLES GLOBALES DE ESTADO DEL SISTEMA
+       1. VARIABLES GLOBALES DE ESTADO DEL SISTEMA & FIREBASE SERVICE
        ===================================================================== */
     const SYSTEM_STATES = {
       IDLE: 'REPOSO',
@@ -915,6 +1253,274 @@
 
     // Web Audio Context
     let audioCtx = null;
+
+    /* =====================================================================
+       SERVICIO DE BASE DE DATOS FIREBASE REALTIME & SIMULACIÓN LOCAL
+       ===================================================================== */
+    const FirebaseDatabaseService = {
+      isOnline: false,
+      db: null,
+      users: [
+        { id: "usr_1", name: "Ing. Juan Pérez", role: "SuperAdmin", pin: "1234", rfid: "7A:C3:9B:12", active: true },
+        { id: "usr_2", name: "Lic. María Gómez", role: "Seguridad", pin: "5678", rfid: "8B:11:A2:33", active: true },
+        { id: "usr_3", name: "Carlos Tommy", role: "Admin Propietario", pin: "9999", rfid: "C1:22:D3:44", active: true }
+      ],
+      logs: [],
+
+      init() {
+        this.loadLocalData();
+        const savedCfg = localStorage.getItem('esp32_firebase_config');
+        if (savedCfg) {
+          try {
+            const cfg = JSON.parse(savedCfg);
+            this.populateConfigFields(cfg);
+            this.connectFirebase(cfg);
+          } catch(e) {
+            console.warn("Error parseando configuración:", e);
+            this.setLocalMode();
+          }
+        } else {
+          this.setLocalMode();
+        }
+        this.renderAll();
+      },
+
+      populateConfigFields(cfg) {
+        if (!cfg) return;
+        if (document.getElementById('fb-apiKey')) document.getElementById('fb-apiKey').value = cfg.apiKey || '';
+        if (document.getElementById('fb-projectId')) document.getElementById('fb-projectId').value = cfg.projectId || '';
+        if (document.getElementById('fb-databaseURL')) document.getElementById('fb-databaseURL').value = cfg.databaseURL || '';
+        if (document.getElementById('fb-authDomain')) document.getElementById('fb-authDomain').value = cfg.authDomain || '';
+      },
+
+      setLocalMode() {
+        this.isOnline = false;
+        this.updatePill("Firebase: Local", false);
+        logTerminal("[FIREBASE] Modo Simulación Local activo (Datos reactivos en memoria y localStorage)");
+      },
+
+      connectFirebase(cfg) {
+        if (!cfg || !cfg.apiKey || !cfg.databaseURL) {
+          this.setLocalMode();
+          return;
+        }
+
+        try {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(cfg);
+          }
+          this.db = firebase.database();
+          this.isOnline = true;
+          this.updatePill("Firebase: Conectado", true);
+          logTerminal("[FIREBASE-OK] Conectado exitosamente a Firebase Realtime Database!", '#34d399');
+
+          // 1. Escuchar usuarios autorizados en tiempo real
+          this.db.ref('usuarios_autorizados').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+              this.users = Array.isArray(data) ? data : Object.values(data);
+              this.renderUsers();
+            } else {
+              // Sembrar usuarios iniciales si la colección está vacía
+              this.db.ref('usuarios_autorizados').set(this.users);
+            }
+          });
+
+          // 2. Escuchar logs de acceso en tiempo real
+          this.db.ref('logs_acceso').limitToLast(40).on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+              this.logs = Object.values(data).reverse();
+              this.renderLogs();
+            }
+          });
+
+          // 3. Escuchar comandos remotos IoT (Cloud-to-Device)
+          this.db.ref('control_remoto/comando').on('value', (snapshot) => {
+            const cmd = snapshot.val();
+            if (cmd === 'ABRIR') {
+              logTerminal("[FIREBASE-IOT] Comando remoto 'ABRIR' recibido desde la nube!", '#38bdf8');
+              grantAccess("Comando Remoto Firebase IoT");
+              this.db.ref('control_remoto/comando').set('REPOSO');
+            } else if (cmd === 'BLOQUEAR') {
+              triggerLockout();
+              this.db.ref('control_remoto/comando').set('REPOSO');
+            }
+          });
+
+        } catch (e) {
+          console.error("Error conectando a Firebase:", e);
+          logTerminal("[FIREBASE-ERROR] Error de conexión: " + e.message, '#ef4444');
+          this.setLocalMode();
+        }
+      },
+
+      updatePill(text, isOnline) {
+        const pill = document.getElementById('firebase-status');
+        const lbl = document.getElementById('firebase-status-text');
+        if (pill && lbl) {
+          lbl.innerText = text;
+          pill.classList.toggle('online', isOnline);
+        }
+      },
+
+      verifyPin(pin) {
+        // Busca si coincide con algún usuario activo de la base de datos o el masterPin
+        const found = this.users.find(u => u.pin === pin && u.active);
+        if (found) return found;
+        if (pin === masterPin) {
+          return { id: "master", name: "Administrador Master", role: "Master", pin: masterPin, rfid: masterUid, active: true };
+        }
+        return null;
+      },
+
+      verifyRfid(uid) {
+        const found = this.users.find(u => u.rfid.toUpperCase() === uid.toUpperCase() && u.active);
+        if (found) return found;
+        if (uid.toUpperCase() === masterUid.toUpperCase()) {
+          return { id: "master", name: "Administrador Master", role: "Master", pin: masterPin, rfid: masterUid, active: true };
+        }
+        return null;
+      },
+
+      logAccess(userName, method, credential, result) {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString() + ' ' + now.toTimeString().split(' ')[0];
+        const logEntry = {
+          id: 'log_' + Date.now(),
+          timestamp: Date.now(),
+          fechaHora: dateStr,
+          usuario: userName,
+          metodo: method,
+          credencial: credential,
+          resultado: result,
+          origen: 'ESP32_3D_HARDWARE'
+        };
+
+        if (this.isOnline && this.db) {
+          this.db.ref('logs_acceso').push(logEntry);
+        } else {
+          this.logs.unshift(logEntry);
+          if (this.logs.length > 50) this.logs.pop();
+          this.saveLocalData();
+          this.renderLogs();
+        }
+      },
+
+      addUser(name, role, pin, rfid) {
+        const newUser = {
+          id: 'usr_' + Date.now(),
+          name: name,
+          role: role,
+          pin: pin,
+          rfid: rfid.toUpperCase(),
+          active: true
+        };
+
+        if (this.isOnline && this.db) {
+          this.db.ref('usuarios_autorizados').push(newUser);
+        } else {
+          this.users.push(newUser);
+          this.saveLocalData();
+          this.renderUsers();
+        }
+        logTerminal(`[FIREBASE] Usuario '${name}' guardado en la base de datos (PIN:${pin}, RFID:${rfid})`, '#34d399');
+      },
+
+      toggleUserActive(userId) {
+        const user = this.users.find(u => u.id === userId);
+        if (user) {
+          user.active = !user.active;
+          if (this.isOnline && this.db) {
+            this.db.ref('usuarios_autorizados').set(this.users);
+          } else {
+            this.saveLocalData();
+            this.renderUsers();
+          }
+          logTerminal(`[FIREBASE] Estado de usuario '${user.name}' cambiado a: ${user.active ? 'ACTIVO' : 'REVOCADO'}`);
+        }
+      },
+
+      saveLocalData() {
+        localStorage.setItem('esp32_mock_users', JSON.stringify(this.users));
+        localStorage.setItem('esp32_mock_logs', JSON.stringify(this.logs));
+      },
+
+      loadLocalData() {
+        const savedUsers = localStorage.getItem('esp32_mock_users');
+        if (savedUsers) {
+          try { this.users = JSON.parse(savedUsers); } catch(e){}
+        }
+        const savedLogs = localStorage.getItem('esp32_mock_logs');
+        if (savedLogs) {
+          try { this.logs = JSON.parse(savedLogs); } catch(e){}
+        }
+      },
+
+      renderLogs() {
+        const tbody = document.getElementById('db-logs-tbody');
+        const count = document.getElementById('db-logs-count');
+        if (!tbody) return;
+        tbody.innerHTML = "";
+        if (count) count.innerText = this.logs.length;
+
+        if (this.logs.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">No hay registros de acceso aún. Interactúa con el teclado o lector RFID.</td></tr>`;
+          return;
+        }
+
+        this.logs.forEach(l => {
+          const tr = document.createElement('tr');
+          let badgeClass = 'badge-granted';
+          if (l.resultado.includes('DENEGADO')) badgeClass = 'badge-denied';
+          if (l.resultado.includes('BLOQUEADO')) badgeClass = 'badge-locked';
+
+          tr.innerHTML = `
+            <td>${l.fechaHora}</td>
+            <td style="font-weight:600;">${l.usuario}</td>
+            <td><i class="${l.metodo.includes('RFID') ? 'fa-solid fa-id-card' : 'fa-solid fa-keyboard'}"></i> ${l.metodo}</td>
+            <td><code>${l.credencial}</code></td>
+            <td><span class="${badgeClass}">${l.resultado}</span></td>
+            <td>${this.isOnline ? '<i class=\"fa-solid fa-cloud-arrow-up\" style=\"color:#34d399;\"></i> Nube' : '<i class=\"fa-solid fa-hard-drive\" style=\"color:#fbbf24;\"></i> Local'}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      },
+
+      renderUsers() {
+        const tbody = document.getElementById('db-users-tbody');
+        const count = document.getElementById('db-users-count');
+        if (!tbody) return;
+        tbody.innerHTML = "";
+        if (count) count.innerText = this.users.length;
+
+        this.users.forEach(u => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td style="font-weight:600;">${u.name}</td>
+            <td><span style="color:#38bdf8;">${u.role}</span></td>
+            <td><code>${u.pin}</code></td>
+            <td><code>${u.rfid}</code></td>
+            <td>
+              <span class="${u.active ? 'badge-granted' : 'badge-denied'}">
+                ${u.active ? 'ACTIVO' : 'REVOCADO'}
+              </span>
+            </td>
+            <td>
+              <button class="view-btn" style="padding:2px 8px; font-size:0.7rem;" onclick="FirebaseDatabaseService.toggleUserActive('${u.id}')">
+                ${u.active ? 'Revocar' : 'Activar'}
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      },
+
+      renderAll() {
+        this.renderUsers();
+        this.renderLogs();
+      }
+    };
 
     /* =====================================================================
        2. MAPA DE PINES DEL ESP32 Y CONEXIONES 3D
@@ -2247,9 +2853,12 @@
     }
 
     function verifyPin(pinToTest) {
-      if (pinToTest === masterPin) {
-        grantAccess("PIN Válido");
+      const user = FirebaseDatabaseService.verifyPin(pinToTest);
+      if (user) {
+        FirebaseDatabaseService.logAccess(user.name, "TECLADO_PIN", pinToTest.replace(/./g, '●'), "CONCEDIDO");
+        grantAccess(`PIN de ${user.name}`);
       } else {
+        FirebaseDatabaseService.logAccess("Desconocido", "TECLADO_PIN", pinToTest.replace(/./g, '●'), "DENEGADO");
         denyAccess("PIN Incorrecto");
       }
       enteredPin = "";
@@ -2271,9 +2880,12 @@
         logTerminal(`[RFID-MFRC522] Tarjeta detectada en campo RF (13.56 MHz)`);
         logTerminal(`[RFID-MFRC522] PICC UID leído: ${scannedUid}`);
 
-        if (isAuthorized) {
-          grantAccess(`RFID UID: ${scannedUid}`);
+        const user = FirebaseDatabaseService.verifyRfid(scannedUid);
+        if (user) {
+          FirebaseDatabaseService.logAccess(user.name, "TARJETA_RFID", scannedUid, "CONCEDIDO");
+          grantAccess(`RFID: ${user.name} (${scannedUid})`);
         } else {
+          FirebaseDatabaseService.logAccess("Desconocido", "TARJETA_RFID", scannedUid, "DENEGADO");
           denyAccess(`RFID UID Desconocido: ${scannedUid}`);
         }
       });
@@ -2323,6 +2935,7 @@
     function triggerLockout() {
       currentState = SYSTEM_STATES.LOCKED;
       lockoutRemaining = 10;
+      FirebaseDatabaseService.logAccess("SISTEMA_SEGURIDAD", "ALARMA_REINTENTOS", "3 Fallos Consecutivos", "BLOQUEADO");
       logTerminal(`[SECURITY-ALARM] 3 intentos fallidos consecutivos. SISTEMA BLOQUEADO 10s`, '#ef4444');
       playLockoutAlarm();
       updateSystemUi();
@@ -2677,6 +3290,111 @@
       closeConfigModal();
     }
 
+    // Gestión del Panel y Tabs de Base de Datos en Tiempo Real
+    function openDatabasePanel() {
+      document.getElementById('database-modal').classList.add('open');
+      FirebaseDatabaseService.renderAll();
+    }
+
+    function closeDatabasePanel() {
+      document.getElementById('database-modal').classList.remove('open');
+    }
+
+    function openDatabaseTab(tabId) {
+      openDatabasePanel();
+      switchDbTab(tabId);
+    }
+
+    function switchDbTab(tabId) {
+      document.querySelectorAll('.db-tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.db-tab-content').forEach(c => c.classList.remove('active'));
+
+      const content = document.getElementById(tabId);
+      if (content) content.classList.add('active');
+
+      const btnMap = {
+        'tab-db-logs': 'btn-tab-logs',
+        'tab-db-users': 'btn-tab-users',
+        'tab-db-remote': 'btn-tab-remote',
+        'tab-db-config': 'btn-tab-config'
+      };
+      const btn = document.getElementById(btnMap[tabId]);
+      if (btn) btn.classList.add('active');
+    }
+
+    function addUserToDatabase() {
+      const name = document.getElementById('new-user-name').value.trim();
+      const role = document.getElementById('new-user-role').value;
+      const pin = document.getElementById('new-user-pin').value.trim();
+      const rfid = document.getElementById('new-user-uid').value.trim().toUpperCase();
+
+      if (!name || !pin || !rfid) {
+        alert("Por favor completa el nombre, PIN y RFID del usuario.");
+        return;
+      }
+
+      FirebaseDatabaseService.addUser(name, role, pin, rfid);
+      document.getElementById('new-user-name').value = '';
+      document.getElementById('new-user-pin').value = '';
+      document.getElementById('new-user-uid').value = '';
+    }
+
+    function triggerRemoteUnlock() {
+      if (FirebaseDatabaseService.isOnline && FirebaseDatabaseService.db) {
+        FirebaseDatabaseService.db.ref('control_remoto/comando').set('ABRIR');
+        logTerminal("[FIREBASE-TX] Comando 'ABRIR' enviado a Firebase Realtime Database", '#38bdf8');
+      } else {
+        logTerminal("[LOCAL-IOT] Disparando simulación de apertura remota IoT...");
+        grantAccess("Control Remoto IoT (Simulado)");
+      }
+    }
+
+    function setSecurityModeRemote(mode) {
+      if (mode === 'BLOQUEADO') {
+        triggerLockout();
+      } else {
+        if (lockoutInterval) clearInterval(lockoutInterval);
+        currentState = SYSTEM_STATES.IDLE;
+        updateSystemUi();
+        logTerminal("[FIREBASE-IOT] Sistema restablecido a modo normal por comando remoto");
+      }
+    }
+
+    function saveFirebaseCredentials() {
+      const apiKey = document.getElementById('fb-apiKey').value.trim();
+      const projectId = document.getElementById('fb-projectId').value.trim();
+      const databaseURL = document.getElementById('fb-databaseURL').value.trim();
+      const authDomain = document.getElementById('fb-authDomain').value.trim();
+
+      if (!apiKey || !databaseURL) {
+        alert("Por favor ingresa al menos la API Key y la Database URL de Firebase.");
+        return;
+      }
+
+      const cfg = { apiKey, projectId, databaseURL, authDomain };
+      localStorage.setItem('esp32_firebase_config', JSON.stringify(cfg));
+      FirebaseDatabaseService.connectFirebase(cfg);
+      alert("¡Configuración guardada! Conectando a Firebase Realtime Database...");
+    }
+
+    function useMockDatabase() {
+      localStorage.removeItem('esp32_firebase_config');
+      FirebaseDatabaseService.setLocalMode();
+      alert("Modo Simulación Local activado.");
+    }
+
+    function clearDatabaseLogs() {
+      if (confirm("¿Deseas limpiar el historial de accesos?")) {
+        FirebaseDatabaseService.logs = [];
+        if (FirebaseDatabaseService.isOnline && FirebaseDatabaseService.db) {
+          FirebaseDatabaseService.db.ref('logs_acceso').remove();
+        } else {
+          FirebaseDatabaseService.saveLocalData();
+        }
+        FirebaseDatabaseService.renderLogs();
+      }
+    }
+
     function toggleAudio() {
       audioEnabled = !audioEnabled;
       const btn = document.getElementById('audio-toggle-btn');
@@ -2798,12 +3516,14 @@
       initThreeScene();
       renderGpioTable();
       updateSystemUi();
+      FirebaseDatabaseService.init();
       
       // Mensaje de inicio en el monitor serial
       logTerminal("[SISTEMA] Inicializando simulador 3D ESP32 DevKit V1...", '#38bdf8');
       logTerminal("[HARDWARE] ESP32 DevKit V1 montado con serigrafía completa en 30 pines.");
       logTerminal("[PANTALLA] CanvasTexture TFT 2.8\" renderizada a 640x480px.");
       logTerminal("[CABLEADO] 25 cables físicos punto a punto generados correctamente.");
+      logTerminal("[FIREBASE] Servicio de Base de Datos en Tiempo Real listo (Cloud Sync / Local).", '#38bdf8');
       logTerminal("[LISTO] Utilice el teclado o acerque las tarjetas RFID para operar el sistema.", '#34d399');
 
       requestAnimationFrame(animate);

@@ -97,3 +97,23 @@ No requiere Node.js, compilación ni instalación de paquetes adicionales:
   - Consola interactiva con comandos: `help`, `unlock`, `lock`, `pin [nuevo_pin]`, `uid [nuevo_uid]`, `status`, `reboot`, `clear`.
 - **Seguridad**:
   - Máximo 3 intentos fallidos antes de activar el bloqueo de seguridad durante 10 segundos con alarma acústica.
+
+---
+
+## ☁️ Integración con Firebase Realtime Database
+
+El simulador incorpora soporte nativo para **Firebase Realtime Database** directamente desde el navegador, permitiendo:
+
+1. **Gestión de Usuarios en Tiempo Real (`/usuarios_autorizados`)**:
+   - Validación dinámica de credenciales (Nombre, Rol, PIN y RFID UID).
+   - Agregar nuevos usuarios o revocar acceso en caliente sin reiniciar la aplicación.
+
+2. **Auditoría de Accesos Cloud (`/logs_acceso`)**:
+   - Cada intento (exitoso, denegado o bloqueo de seguridad) se sube inmediatamente con fecha, hora, método y credencial.
+
+3. **Control Remoto IoT (`/control_remoto`)**:
+   - Permite accionar la cerradura eléctrica a distancia enviando el comando `ABRIR` desde la nube.
+
+4. **Modo Dual (Nube / Simulación Local)**:
+   - Si no introduces credenciales de Firebase, el sistema funciona de forma idéntica en modo de **Simulación Local Reactiva** con almacenamiento en `localStorage`.
+   - Al introducir tus credenciales (`apiKey`, `databaseURL`, `projectId`), se conecta automáticamente a tu base de datos de Google Firebase.
