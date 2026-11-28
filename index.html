@@ -1,0 +1,2813 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador 3D: Sistema de Control de Acceso ESP32 DevKit V1</title>
+  
+  <!-- Three.js y OrbitControls desde CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  
+  <!-- Google Fonts & Font Awesome Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style>
+    :root {
+      --bg-dark: #0a0e17;
+      --card-bg: rgba(16, 24, 39, 0.82);
+      --card-border: rgba(56, 189, 248, 0.22);
+      --primary: #0284c7;
+      --primary-glow: #38bdf8;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --terminal-bg: #030712;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* 3D Canvas Viewport */
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* HUD Layout */
+    .hud-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 340px 1fr 340px;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* Top Navigation Bar */
+    header.hud-header {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px 20px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 1.1rem;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+    }
+
+    .brand-text h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+
+    .brand-text p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: 'Fira Code', monospace;
+    }
+
+    .header-center {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .view-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .view-btn:hover, .view-btn.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--primary-glow);
+      color: var(--primary-glow);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .system-status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34d399;
+      transition: all 0.3s;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.5; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.1); }
+      100% { opacity: 0.5; transform: scale(0.9); }
+    }
+
+    /* Left Sidebar: Keypad, RFID & Wires */
+    .hud-left {
+      grid-column: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      max-height: calc(100vh - 180px);
+      padding-right: 4px;
+    }
+
+    /* Right Sidebar: GPIO Matrix & Status */
+    .hud-right {
+      grid-column: 3;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      max-height: calc(100vh - 180px);
+      padding-left: 4px;
+    }
+
+    /* Card Panels */
+    .hud-panel {
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--primary-glow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Keypad Grid 4x4 */
+    .keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .key-btn {
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      font-family: 'Fira Code', monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+    }
+
+    .key-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--primary-glow);
+      transform: translateY(-1px);
+    }
+
+    .key-btn:active {
+      transform: translateY(2px);
+      box-shadow: none;
+      background: var(--primary-glow);
+      color: #000;
+    }
+
+    .key-btn.action {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+    }
+
+    .key-btn.command {
+      background: rgba(14, 165, 233, 0.15);
+      border-color: rgba(14, 165, 233, 0.4);
+      color: #38bdf8;
+    }
+
+    /* RFID Simulation Cards */
+    .rfid-tray {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rfid-card-btn {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      cursor: pointer;
+      transition: all 0.25s ease;
+      color: var(--text);
+    }
+
+    .rfid-card-btn:hover {
+      transform: translateX(4px);
+      border-color: currentColor;
+    }
+
+    .rfid-card-btn.authorized {
+      border-left: 4px solid #10b981;
+    }
+
+    .rfid-card-btn.authorized:hover {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+    }
+
+    .rfid-card-btn.unauthorized {
+      border-left: 4px solid #ef4444;
+    }
+
+    .rfid-card-btn.unauthorized:hover {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+    }
+
+    .rfid-card-icon {
+      font-size: 1.3rem;
+    }
+
+    .rfid-card-info h4 {
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .rfid-card-info p {
+      font-size: 0.7rem;
+      font-family: 'Fira Code', monospace;
+      color: var(--text-muted);
+    }
+
+    /* Cable Filters */
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-pill:hover, .filter-pill.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--primary-glow);
+      color: #fff;
+    }
+
+    /* GPIO Live Matrix Table */
+    .gpio-table-container {
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.72rem;
+    }
+
+    .gpio-table-container::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .gpio-table-container::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+    }
+
+    .gpio-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 3px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .gpio-pin {
+      font-weight: 600;
+      color: #93c5fd;
+    }
+
+    .gpio-func {
+      color: var(--text-muted);
+      font-size: 0.68rem;
+    }
+
+    .gpio-level {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+    }
+
+    .gpio-level.high {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .gpio-level.low {
+      background: rgba(100, 116, 139, 0.2);
+      color: #94a3b8;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+    }
+
+    /* Hardware Telemetry List */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .telemetry-item {
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+
+    .telemetry-label {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .telemetry-value {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #38bdf8;
+      margin-top: 2px;
+    }
+
+    /* Bottom: Serial Monitor */
+    footer.hud-footer {
+      grid-column: 1 / -1;
+      background: var(--terminal-bg);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      height: 140px;
+      transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    footer.hud-footer.minimized {
+      height: 38px;
+    }
+
+    .terminal-header {
+      background: rgba(15, 23, 42, 0.95);
+      padding: 6px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .terminal-title {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.75rem;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .term-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.75rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .term-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .terminal-body {
+      flex: 1;
+      padding: 8px 12px;
+      overflow-y: auto;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.72rem;
+      line-height: 1.35;
+      color: #a7f3d0;
+    }
+
+    .terminal-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .terminal-body::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.3);
+    }
+
+    .terminal-input-bar {
+      display: flex;
+      background: rgba(0, 0, 0, 0.5);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 4px 10px;
+    }
+
+    .terminal-prompt {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.75rem;
+      color: #38bdf8;
+      margin-right: 6px;
+      display: flex;
+      align-items: center;
+    }
+
+    #term-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #fff;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.75rem;
+    }
+
+    /* Modal Styling */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--card-bg);
+      border: 1px solid var(--primary-glow);
+      box-shadow: 0 0 40px rgba(2, 132, 199, 0.35);
+      border-radius: 14px;
+      width: 440px;
+      max-width: 90vw;
+      padding: 24px;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .modal-head h2 {
+      font-size: 1.15rem;
+      color: #fff;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .form-control {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      padding: 8px 12px;
+      color: #fff;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .form-control:focus {
+      border-color: var(--primary-glow);
+    }
+
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    /* Tooltip 3D */
+    #tooltip-3d {
+      position: absolute;
+      display: none;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--primary-glow);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-family: 'Fira Code', monospace;
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+      z-index: 50;
+      transform: translate(-50%, -130%);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Tooltip for Hovered Pins & Components -->
+  <div id="tooltip-3d">PIN D4 &rarr; LCD_RST</div>
+
+  <!-- HUD Interface Layer -->
+  <div class="hud-layer">
+    
+    <!-- Top Header -->
+    <header class="hud-header interactive">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-microchip"></i></div>
+        <div class="brand-text">
+          <h1>ESP32 Control de Acceso 3D</h1>
+          <p>DevKit V1 &bull; TFT 2.8" &bull; MFRC522 &bull; 4x4 Keypad &bull; Relé 12V</p>
+        </div>
+      </div>
+
+      <!-- Camera View Presets -->
+      <div class="header-center">
+        <button class="view-btn active" onclick="setCameraView('iso')"><i class="fa-solid fa-cube"></i> Órbita</button>
+        <button class="view-btn" onclick="setCameraView('esp32')"><i class="fa-solid fa-memory"></i> ESP32</button>
+        <button class="view-btn" onclick="setCameraView('tft')"><i class="fa-solid fa-tv"></i> Pantalla TFT</button>
+        <button class="view-btn" onclick="setCameraView('keypad')"><i class="fa-solid fa-calculator"></i> Teclado</button>
+        <button class="view-btn" onclick="setCameraView('rfid')"><i class="fa-solid fa-id-card"></i> RFID</button>
+        <button class="view-btn" onclick="setCameraView('relay')"><i class="fa-solid fa-lock"></i> Chapa / Relé</button>
+        <button class="view-btn" onclick="setCameraView('top')"><i class="fa-solid fa-compass"></i> Cenital</button>
+      </div>
+
+      <div class="header-actions">
+        <div class="system-status-pill" id="status-badge">
+          <div class="status-dot"></div>
+          <span id="status-text">REPOSO</span>
+        </div>
+        <button class="view-btn" onclick="resetEsp32Hardware()" title="Pulsar Botón EN (Reinicio de Hardware)">
+          <i class="fa-solid fa-rotate-right"></i> Reiniciar ESP32
+        </button>
+        <button class="view-btn" onclick="openConfigModal()" title="Configuración de PIN y Tarjetas">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <button class="view-btn" id="audio-toggle-btn" onclick="toggleAudio()" title="Activar/Silenciar Efectos de Sonido">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Column: Controls and Actions -->
+    <aside class="hud-left interactive">
+      
+      <!-- Keypad Panel -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-calculator"></i> Teclado Matricial 4x4</span>
+          <span style="font-size:0.68rem; color:#94a3b8;">Click 3D o Botón</span>
+        </div>
+        <div class="keypad-grid">
+          <button class="key-btn" onclick="handleKeypadPress('1')">1</button>
+          <button class="key-btn" onclick="handleKeypadPress('2')">2</button>
+          <button class="key-btn" onclick="handleKeypadPress('3')">3</button>
+          <button class="key-btn command" onclick="handleKeypadPress('A')">A</button>
+
+          <button class="key-btn" onclick="handleKeypadPress('4')">4</button>
+          <button class="key-btn" onclick="handleKeypadPress('5')">5</button>
+          <button class="key-btn" onclick="handleKeypadPress('6')">6</button>
+          <button class="key-btn command" onclick="handleKeypadPress('B')">B</button>
+
+          <button class="key-btn" onclick="handleKeypadPress('7')">7</button>
+          <button class="key-btn" onclick="handleKeypadPress('8')">8</button>
+          <button class="key-btn" onclick="handleKeypadPress('9')">9</button>
+          <button class="key-btn command" onclick="handleKeypadPress('C')">C</button>
+
+          <button class="key-btn action" onclick="handleKeypadPress('*')">*</button>
+          <button class="key-btn" onclick="handleKeypadPress('0')">0</button>
+          <button class="key-btn action" onclick="handleKeypadPress('#')">#</button>
+          <button class="key-btn command" onclick="handleKeypadPress('D')">D</button>
+        </div>
+      </div>
+
+      <!-- RFID Cards Tray -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-id-card-clip"></i> Tarjetas RFID (13.56MHz)</span>
+        </div>
+        <div class="rfid-tray">
+          <button class="rfid-card-btn authorized" onclick="simulateRfidSwipe(true)">
+            <div class="rfid-card-icon"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="rfid-card-info">
+              <h4>Tarjeta Autorizada</h4>
+              <p>UID: <span id="lbl-auth-uid">7A:C3:9B:12</span> &bull; Master</p>
+            </div>
+          </button>
+          <button class="rfid-card-btn unauthorized" onclick="simulateRfidSwipe(false)">
+            <div class="rfid-card-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="rfid-card-info">
+              <h4>Tarjeta Desconocida</h4>
+              <p>UID: 44:F1:8A:90 &bull; Denegada</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3D Wires Filter Toolbar -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-network-wired"></i> Filtro de Cables 3D</span>
+          <span id="wires-count" style="font-size:0.68rem; color:#38bdf8;">25 cables</span>
+        </div>
+        <div class="filter-pills">
+          <button class="filter-pill active" onclick="filterWires('all', this)">Todos</button>
+          <button class="filter-pill" onclick="filterWires('power', this)">Alimentación</button>
+          <button class="filter-pill" onclick="filterWires('tft', this)">Pantalla TFT (8b)</button>
+          <button class="filter-pill" onclick="filterWires('rfid', this)">RFID (SPI)</button>
+          <button class="filter-pill" onclick="filterWires('keypad', this)">Teclado 4x4</button>
+          <button class="filter-pill" onclick="filterWires('relay', this)">Relé / 12V</button>
+          <button class="filter-pill" onclick="toggleWiresVisibility(this)">Ocultar Cables</button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- Right Column: Live Telemetry & GPIO Matrix -->
+    <aside class="hud-right interactive">
+      
+      <!-- System Telemetry -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-gauge-high"></i> Telemetría ESP32</span>
+          <span style="font-size:0.68rem; color:#10b981;">240 MHz Dual-Core</span>
+        </div>
+        <div class="telemetry-grid">
+          <div class="telemetry-item">
+            <div class="telemetry-label">Uptime</div>
+            <div class="telemetry-value" id="val-uptime">00:00:00</div>
+          </div>
+          <div class="telemetry-item">
+            <div class="telemetry-label">Free Heap</div>
+            <div class="telemetry-value" id="val-heap">284.2 KB</div>
+          </div>
+          <div class="telemetry-item">
+            <div class="telemetry-label">Chapa 12V</div>
+            <div class="telemetry-value" id="val-lock-state" style="color:#ef4444;">BLOQUEADA</div>
+          </div>
+          <div class="telemetry-item">
+            <div class="telemetry-label">Fallos / Max</div>
+            <div class="telemetry-value" id="val-fails">0 / 3</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Realtime GPIO Status Matrix -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-list-check"></i> Estado de Pines GPIO</span>
+          <span style="font-size:0.68rem; color:#94a3b8;">30 Pines</span>
+        </div>
+        <div class="gpio-table-container" id="gpio-table">
+          <!-- Generado dinámicamente con JavaScript -->
+        </div>
+      </div>
+
+      <!-- Door Strike Visual Representation Card -->
+      <div class="hud-panel">
+        <div class="panel-title">
+          <span><i class="fa-solid fa-door-closed"></i> Estado Físico del Acceso</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; margin-top:4px;">
+          <div id="door-lock-icon" style="font-size:2rem; color:#ef4444;">
+            <i class="fa-solid fa-lock"></i>
+          </div>
+          <div>
+            <div id="door-status-text" style="font-size:0.85rem; font-weight:700;">Chapa Cerrada</div>
+            <div style="font-size:0.7rem; color:var(--text-muted);">Solenoid Bobina 12V DC &bull; NC</div>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- Bottom: Serial Monitor Console -->
+    <footer class="hud-footer interactive" id="serial-container">
+      <div class="terminal-header">
+        <div class="terminal-title">
+          <i class="fa-solid fa-terminal"></i> Monitor Serial (115200 baud) &bull; ESP32 UART0
+        </div>
+        <div class="terminal-controls">
+          <button class="term-btn" onclick="clearTerminal()" title="Limpiar"><i class="fa-solid fa-ban"></i> Limpiar</button>
+          <button class="term-btn" onclick="toggleTerminalSize()" title="Minimizar / Expandir"><i class="fa-solid fa-up-down"></i></button>
+        </div>
+      </div>
+      <div class="terminal-body" id="term-logs"></div>
+      <div class="terminal-input-bar">
+        <span class="terminal-prompt">&gt;</span>
+        <input type="text" id="term-input" placeholder="Escribe un comando ('help', 'unlock', 'status', 'pin 1234', 'reboot')..." onkeydown="handleTerminalCommand(event)">
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Settings Configuration Modal -->
+  <div class="modal-overlay" id="config-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2><i class="fa-solid fa-sliders"></i> Ajustes del Sistema</h2>
+        <button class="view-btn" onclick="closeConfigModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="form-group">
+        <label for="cfg-pin">PIN de Acceso Autorizado (4 a 8 dígitos):</label>
+        <input type="text" id="cfg-pin" class="form-control" value="1234" maxlength="8">
+      </div>
+      <div class="form-group">
+        <label for="cfg-uid">UID de Tarjeta RFID Maestra (Hex):</label>
+        <input type="text" id="cfg-uid" class="form-control" value="7A:C3:9B:12" maxlength="11">
+      </div>
+      <div class="form-group">
+        <label for="cfg-duration">Tiempo de Apertura de Chapa (Segundos):</label>
+        <input type="number" id="cfg-duration" class="form-control" value="4" min="1" max="10">
+      </div>
+      <div class="modal-foot">
+        <button class="btn-secondary" onclick="closeConfigModal()">Cancelar</button>
+        <button class="btn-primary" onclick="saveConfiguration()">Guardar Parámetros</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN SCRIPT -->
+  <script>
+    /* =====================================================================
+       1. VARIABLES GLOBALES DE ESTADO DEL SISTEMA
+       ===================================================================== */
+    const SYSTEM_STATES = {
+      IDLE: 'REPOSO',
+      ENTERING_PIN: 'INGRESANDO PIN',
+      GRANTED: 'ACCESO CONCEDIDO',
+      DENIED: 'ACCESO DENEGADO',
+      LOCKED: 'SISTEMA BLOQUEADO'
+    };
+
+    let currentState = SYSTEM_STATES.IDLE;
+    let enteredPin = "";
+    let masterPin = "1234";
+    let masterUid = "7A:C3:9B:12";
+    let failedAttempts = 0;
+    const MAX_FAILED_ATTEMPTS = 3;
+    let lockTimerSeconds = 0;
+    let lockoutRemaining = 0;
+    let unlockDuration = 4; // segundos
+    let audioEnabled = true;
+
+    // Timers
+    let stateTimeout = null;
+    let lockoutInterval = null;
+    let uptimeSeconds = 0;
+
+    // Web Audio Context
+    let audioCtx = null;
+
+    /* =====================================================================
+       2. MAPA DE PINES DEL ESP32 Y CONEXIONES 3D
+       ===================================================================== */
+    // Mapeo exhaustivo de los 30 pines del ESP32 DevKit V1
+    // Lado Izquierdo (0-14): 3V3, GND, D15, D2, D4, RX2(16), TX2(17), D5, D18, D19, D21, RX0(3), TX0(1), D22, D23
+    // Lado Derecho (15-29): VIN, GND, D13, D12, D14, D27, D26, D25, D33, D32, D35, D34, VN(39), VP(36), EN
+    const ESP32_PINS = [
+      // Left Header (Arriba a abajo)
+      { id: "3V3",  num: 0,  side: "left",  idx: 0,  type: "power", label: "3V3",       desc: "Salida Regulada 3.3V", state: 1, group: "power" },
+      { id: "GND1", num: 0,  side: "left",  idx: 1,  type: "power", label: "GND",       desc: "Tierra General",       state: 0, group: "power" },
+      { id: "D15",  num: 15, side: "left",  idx: 2,  type: "gpio",  label: "D15/WR",    desc: "TFT LCD_WR (Write)",   state: 1, group: "tft" },
+      { id: "D2",   num: 2,  side: "left",  idx: 3,  type: "gpio",  label: "D2/RS",     desc: "TFT LCD_RS (Reg/Cmd)", state: 0, group: "tft" },
+      { id: "D4",   num: 4,  side: "left",  idx: 4,  type: "gpio",  label: "D4/RST",    desc: "TFT LCD_RST (Reset)",  state: 1, group: "tft" },
+      { id: "RX2",  num: 16, side: "left",  idx: 5,  type: "gpio",  label: "RX2/D5_8B", desc: "TFT LCD_D5 Bus",       state: 0, group: "tft" },
+      { id: "TX2",  num: 17, side: "left",  idx: 6,  type: "gpio",  label: "TX2/D4_8B", desc: "TFT LCD_D4 Bus",       state: 1, group: "tft" },
+      { id: "D5",   num: 5,  side: "left",  idx: 7,  type: "gpio",  label: "D5/CS",     desc: "TFT LCD_CS (ChipSel)", state: 1, group: "tft" },
+      { id: "D18",  num: 18, side: "left",  idx: 8,  type: "gpio",  label: "D18/SCK",   desc: "RFID SPI Clock",       state: 0, group: "rfid" },
+      { id: "D19",  num: 19, side: "left",  idx: 9,  type: "gpio",  label: "D19/MISO",  desc: "RFID SPI MISO",        state: 0, group: "rfid" },
+      { id: "D21",  num: 21, side: "left",  idx: 10, type: "gpio",  label: "D21/SDA",   desc: "RFID SPI SS / SDA",    state: 1, group: "rfid" },
+      { id: "RX0",  num: 3,  side: "left",  idx: 11, type: "uart",  label: "RX0/GPIO3", desc: "UART0 RX (Serial Debug)",state: 1, group: "uart" },
+      { id: "TX0",  num: 1,  side: "left",  idx: 12, type: "gpio",  label: "TX0/RELAY", desc: "Relé Control (IN)",    state: 0, group: "relay" },
+      { id: "D22",  num: 22, side: "left",  idx: 13, type: "gpio",  label: "D22/RST",   desc: "RFID MFRC522 Reset",   state: 1, group: "rfid" },
+      { id: "D23",  num: 23, side: "left",  idx: 14, type: "gpio",  label: "D23/MOSI",  desc: "RFID SPI MOSI",        state: 0, group: "rfid" },
+
+      // Right Header (Arriba a abajo)
+      { id: "VIN",  num: 0,  side: "right", idx: 0,  type: "power", label: "VIN",       desc: "Entrada 5V USB/Ext",   state: 1, group: "power" },
+      { id: "GND2", num: 0,  side: "right", idx: 1,  type: "power", label: "GND",       desc: "Tierra General",       state: 0, group: "power" },
+      { id: "D13",  num: 13, side: "right", idx: 2,  type: "gpio",  label: "D13/D1_8B", desc: "TFT LCD_D1 Bus",       state: 0, group: "tft" },
+      { id: "D12",  num: 12, side: "right", idx: 3,  type: "gpio",  label: "D12/D0_8B", desc: "TFT LCD_D0 Bus",       state: 1, group: "tft" },
+      { id: "D14",  num: 14, side: "right", idx: 4,  type: "gpio",  label: "D14/D7_8B", desc: "TFT LCD_D7 Bus",       state: 0, group: "tft" },
+      { id: "D27",  num: 27, side: "right", idx: 5,  type: "gpio",  label: "D27/D6_8B", desc: "TFT LCD_D6 Bus",       state: 1, group: "tft" },
+      { id: "D26",  num: 26, side: "right", idx: 6,  type: "gpio",  label: "D26/D2_8B", desc: "TFT LCD_D2 Bus",       state: 0, group: "tft" },
+      { id: "D25",  num: 25, side: "right", idx: 7,  type: "gpio",  label: "D25/D3_8B", desc: "TFT LCD_D3 Bus",       state: 1, group: "tft" },
+      { id: "D33",  num: 33, side: "right", idx: 8,  type: "gpio",  label: "D33/R2",    desc: "Teclado Fila R2",      state: 1, group: "keypad" },
+      { id: "D32",  num: 32, side: "right", idx: 9,  type: "gpio",  label: "D32/R1",    desc: "Teclado Fila R1",      state: 1, group: "keypad" },
+      { id: "D35",  num: 35, side: "right", idx: 10, type: "gpio",  label: "D35/R4",    desc: "Teclado Fila R4",      state: 1, group: "keypad" },
+      { id: "D34",  num: 34, side: "right", idx: 11, type: "gpio",  label: "D34/R3",    desc: "Teclado Fila R3",      state: 1, group: "keypad" },
+      { id: "VN",   num: 39, side: "right", idx: 12, type: "gpio",  label: "VN/C4",     desc: "Teclado Columna C4",   state: 0, group: "keypad" },
+      { id: "VP",   num: 36, side: "right", idx: 13, type: "gpio",  label: "VP/C3",     desc: "Teclado Columna C3",   state: 0, group: "keypad" },
+      { id: "EN",   num: 0,  side: "right", idx: 14, type: "rst",   label: "EN/RESET",  desc: "Pin Reset ESP32",      state: 1, group: "power" }
+    ];
+
+    /* =====================================================================
+       3. INICIALIZACIÓN DE THREE.JS, LUCES Y ESCENARIO
+       ===================================================================== */
+    let scene, camera, renderer, controls;
+    let interactiveMeshes = [];
+    let raycaster = new THREE.Raycaster();
+    let mouse = new THREE.Vector2();
+
+    // Referencias a mallas específicas
+    let tftCanvas, tftContext, tftTexture, tftScreenMesh;
+    let cardAuthorizedMesh, cardUnauthorizedMesh;
+    let relayLedActive, relayArmature;
+    let lockLatchMesh, lockLedMesh;
+    let esp32PowerLed, esp32D2Led;
+    let keypadButtonMeshes = {};
+    let allWireTubes = [];
+
+    function initThreeScene() {
+      const container = document.getElementById('canvas-container');
+      
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0e17);
+      scene.fog = new THREE.FogExp2(0x0a0e17, 0.007);
+
+      // Cámara
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 32, 42);
+
+      // Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      container.appendChild(renderer.domElement);
+
+      // Controls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05; // No pasar por debajo de la mesa
+      controls.minDistance = 10;
+      controls.maxDistance = 110;
+      controls.target.set(0, 0, 0);
+
+      // Iluminación
+      const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.65);
+      scene.add(ambientLight);
+
+      const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+      mainLight.position.set(25, 45, 30);
+      mainLight.castShadow = true;
+      mainLight.shadow.mapSize.width = 2048;
+      mainLight.shadow.mapSize.height = 2048;
+      mainLight.shadow.bias = -0.0005;
+      mainLight.shadow.camera.near = 10;
+      mainLight.shadow.camera.far = 120;
+      mainLight.shadow.camera.left = -40;
+      mainLight.shadow.camera.right = 40;
+      mainLight.shadow.camera.top = 40;
+      mainLight.shadow.camera.bottom = -40;
+      scene.add(mainLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      fillLight.position.set(-30, 20, -20);
+      scene.add(fillLight);
+
+      // Luz puntual azul ambiental sobre el banco de pruebas
+      const benchGlow = new THREE.PointLight(0x0284c7, 0.8, 60);
+      benchGlow.position.set(0, 15, 0);
+      scene.add(benchGlow);
+
+      // Superficie del banco de trabajo tecnológico
+      createWorkbench();
+
+      // Construir Hardware 3D
+      buildHardwareScene();
+
+      // Eventos
+      window.addEventListener('resize', onWindowResize, false);
+      window.addEventListener('pointermove', onPointerMove, false);
+      window.addEventListener('click', onPointerClick, false);
+    }
+
+    /* =====================================================================
+       4. MODELADO DE COMPONENTES 3D
+       ===================================================================== */
+    // Banco de trabajo con textura de tapete antiestático cuadriculado
+    function createWorkbench() {
+      // Tapete base
+      const matGeo = new THREE.BoxGeometry(90, 1.2, 65);
+      const matMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.85,
+        metalness: 0.1
+      });
+      const matMesh = new THREE.Mesh(matGeo, matMat);
+      matMesh.position.y = -0.6;
+      matMesh.receiveShadow = true;
+      scene.add(matMesh);
+
+      // Grid visual impreso en el tapete
+      const gridHelper = new THREE.GridHelper(80, 40, 0x0284c7, 0x1e293b);
+      gridHelper.position.y = 0.02;
+      scene.add(gridHelper);
+
+      // Marco del tapete
+      const borderGeo = new THREE.BoxGeometry(92, 0.4, 67);
+      const borderMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.4, metalness: 0.8 });
+      const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+      borderMesh.position.y = -0.8;
+      scene.add(borderMesh);
+    }
+
+    // Coordenadas absolutas de los módulos en la escena 3D
+    const HARDWARE_POS = {
+      ESP32: { x: 0, y: 0.5, z: 2 },
+      TFT:   { x: -18, y: 0.5, z: 1 },
+      KEYPAD:{ x: 19, y: 0.5, z: 8 },
+      RFID:  { x: -15, y: 0.5, z: -17 },
+      RELAY: { x: 16, y: 0.5, z: -16 },
+      LOCK:  { x: 28, y: 0.5, z: -16 },
+      POWER: { x: 7, y: 0.5, z: -25 }
+    };
+
+    // Diccionario de posiciones 3D para cada pin individual
+    const PIN_LOCATIONS = {};
+
+    function buildHardwareScene() {
+      buildEsp32Model();
+      buildTftShieldModel();
+      buildKeypadModel();
+      buildRfidReaderModel();
+      buildRelayModuleModel();
+      buildElectricStrikeModel();
+      build12VPowerSupply();
+
+      // Trazar todo el cableado punto a punto
+      createAllWires();
+    }
+
+    /* -------------------------------------------------------------
+       A. ESP32 DevKit V1 (30 pines) con serigrafía detallada
+       ------------------------------------------------------------- */
+    function createEsp32PcbTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+
+      // Máscara de soldadura negra mate de alta tecnología
+      ctx.fillStyle = '#11141c';
+      ctx.fillRect(0, 0, 512, 1024);
+
+      // Línea de serigrafía perimetral blanca
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(16, 16, 480, 992);
+
+      // Orificios de montaje en las 4 esquinas con anillo de cobre/oro
+      const holes = [[38, 38], [474, 38], [38, 986], [474, 986]];
+      holes.forEach(([hx, hy]) => {
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0a0e17';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 14, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Títulos centrales y marcas
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px "Fira Code", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ESP32 DevKit V1', 256, 430);
+      ctx.font = '16px "Fira Code", monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('DOIT ESP32-WROOM-32', 256, 460);
+      ctx.fillText('WiFi & Bluetooth BLE', 256, 485);
+
+      // Indicadores de los pulsadores inferiores
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 18px "Fira Code", monospace';
+      ctx.fillText('EN', 110, 895);
+      ctx.fillText('BOOT', 402, 895);
+      ctx.fillText('▼ MICRO-USB ▼', 256, 960);
+
+      // LEDs
+      ctx.fillStyle = '#ef4444';
+      ctx.font = '14px "Fira Code", monospace';
+      ctx.fillText('PWR', 140, 780);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('D2', 372, 780);
+
+      // 30 Pines Serigrafiados con texto legible exacto
+      // Lado Izquierdo (15 pines): 3V3, GND, D15, D2, D4, RX2/16, TX2/17, D5, D18, D19, D21, RX0, TX0, D22, D23
+      const leftPins = [
+        "3V3", "GND", "D15", "D2", "D4", "RX2/16", "TX2/17", "D5",
+        "D18", "D19", "D21", "RX0/3", "TX0/1", "D22", "D23"
+      ];
+      // Lado Derecho (15 pines): VIN, GND, D13, D12, D14, D27, D26, D25, D33, D32, D35, D34, VN/39, VP/36, EN
+      const rightPins = [
+        "VIN", "GND", "D13", "D12", "D14", "D27", "D26", "D25",
+        "D33", "D32", "D35", "D34", "VN/39", "VP/36", "EN"
+      ];
+
+      const yStart = 82;
+      const yStep = (938 - 82) / 14;
+
+      ctx.font = 'bold 19px "Fira Code", monospace';
+      for (let i = 0; i < 15; i++) {
+        const y = yStart + (i * yStep);
+
+        // Pin pad dorado izquierdo y texto
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(36, y, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(36, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.fillText(leftPins[i], 58, y + 6);
+
+        // Pin pad dorado derecho y texto
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(476, y, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(476, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'right';
+        ctx.fillText(rightPins[i], 454, y + 6);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      return texture;
+    }
+
+    function buildEsp32Model() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.ESP32.x, HARDWARE_POS.ESP32.y, HARDWARE_POS.ESP32.z);
+
+      // PCB principal (negro mate, 52mm x 28mm x 1.6mm aprox escalado)
+      const pcbW = 6.2, pcbH = 0.25, pcbD = 11.5;
+      const pcbGeo = new THREE.BoxGeometry(pcbW, pcbH, pcbD);
+      const pcbMat = new THREE.MeshStandardMaterial({
+        color: 0x181c24,
+        roughness: 0.7,
+        metalness: 0.2
+      });
+      const pcb = new THREE.Mesh(pcbGeo, pcbMat);
+      pcb.castShadow = true;
+      pcb.receiveShadow = true;
+      group.add(pcb);
+
+      // Plano con serigrafía detallada visible en alta resolución
+      const silkGeo = new THREE.PlaneGeometry(pcbW, pcbD);
+      const silkMat = new THREE.MeshStandardMaterial({
+        map: createEsp32PcbTexture(),
+        roughness: 0.6,
+        metalness: 0.1
+      });
+      const silkPlane = new THREE.Mesh(silkGeo, silkMat);
+      silkPlane.rotation.x = -Math.PI / 2;
+      silkPlane.position.y = (pcbH / 2) + 0.01;
+      group.add(silkPlane);
+
+      // Módulo metálico ESP-WROOM-32 (Silver Shield)
+      const shieldGeo = new THREE.BoxGeometry(4.0, 0.4, 4.5);
+      const shieldMat = new THREE.MeshStandardMaterial({
+        color: 0xd1d5db,
+        roughness: 0.25,
+        metalness: 0.95
+      });
+      const shield = new THREE.Mesh(shieldGeo, shieldMat);
+      shield.position.set(0, 0.3, -2.2);
+      shield.castShadow = true;
+      group.add(shield);
+
+      // Antena PCB integrada (trazo cerámico negro arriba del blindaje)
+      const antGeo = new THREE.BoxGeometry(4.0, 0.28, 1.2);
+      const antMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+      const antenna = new THREE.Mesh(antGeo, antMat);
+      antenna.position.set(0, 0.25, -5.0);
+      group.add(antenna);
+
+      // Puerto Micro-USB abajo (orientación vertical con conector hacia abajo)
+      const usbGeo = new THREE.BoxGeometry(1.8, 0.6, 1.4);
+      const usbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.3 });
+      const usb = new THREE.Mesh(usbGeo, usbMat);
+      usb.position.set(0, 0.35, 5.5);
+      group.add(usb);
+
+      // Chip CP2102 (conversor USB a UART)
+      const cp2102Geo = new THREE.BoxGeometry(1.2, 0.2, 1.2);
+      const cp2102Mat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
+      const cp2102 = new THREE.Mesh(cp2102Geo, cp2102Mat);
+      cp2102.position.set(0, 0.2, 3.2);
+      group.add(cp2102);
+
+      // Regulador de Voltaje AMS1117-3.3V
+      const regGeo = new THREE.BoxGeometry(1.5, 0.3, 1.0);
+      const reg = new THREE.Mesh(regGeo, cp2102Mat);
+      reg.position.set(-1.0, 0.25, 1.2);
+      group.add(reg);
+
+      // Pulsadores táctiles: EN (Reset) y BOOT
+      const btnGeo = new THREE.BoxGeometry(0.8, 0.45, 0.8);
+      const btnMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
+      
+      // Botón EN (Izquierda abajo)
+      const btnEn = new THREE.Mesh(btnGeo, btnMat);
+      btnEn.position.set(-2.0, 0.35, 4.4);
+      btnEn.userData = { isButton: true, name: "ESP32_BTN_EN", action: () => resetEsp32Hardware() };
+      interactiveMeshes.push(btnEn);
+      group.add(btnEn);
+
+      // Botón BOOT (Derecha abajo)
+      const btnBoot = new THREE.Mesh(btnGeo, btnMat);
+      btnBoot.position.set(2.0, 0.35, 4.4);
+      btnBoot.userData = { isButton: true, name: "ESP32_BTN_BOOT", action: () => logTerminal("[GPIO 0] BOOT presionado") };
+      interactiveMeshes.push(btnBoot);
+      group.add(btnBoot);
+
+      // LEDs indicadores a bordo: POWER (Rojo) y D2 (Azul)
+      const ledGeo = new THREE.BoxGeometry(0.3, 0.2, 0.3);
+      
+      const pwrLedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      esp32PowerLed = new THREE.Mesh(ledGeo, pwrLedMat);
+      esp32PowerLed.position.set(-1.5, 0.25, 3.2);
+      group.add(esp32PowerLed);
+
+      const d2LedMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
+      esp32D2Led = new THREE.Mesh(ledGeo, d2LedMat);
+      esp32D2Led.position.set(1.5, 0.25, 3.2);
+      group.add(esp32D2Led);
+
+      // Pines de cabecera (15 pines a cada lado con separación estándar 2.54mm)
+      const pinHeaderGeo = new THREE.BoxGeometry(0.5, 0.6, 10.5);
+      const pinHeaderMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+      
+      const leftHeader = new THREE.Mesh(pinHeaderGeo, pinHeaderMat);
+      leftHeader.position.set(-2.7, 0.35, 0);
+      group.add(leftHeader);
+
+      const rightHeader = new THREE.Mesh(pinHeaderGeo, pinHeaderMat);
+      rightHeader.position.set(2.7, 0.35, 0);
+      group.add(rightHeader);
+
+      // Pines dorados individuales y cálculo de coordenadas 3D exactas
+      const pinPostGeo = new THREE.BoxGeometry(0.12, 1.1, 0.12);
+      const pinPostMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.1 });
+
+      const zStart = -4.9;
+      const zStep = 9.8 / 14;
+
+      ESP32_PINS.forEach((pinDef) => {
+        const pinMesh = new THREE.Mesh(pinPostGeo, pinPostMat);
+        const xPos = pinDef.side === "left" ? -2.7 : 2.7;
+        const zPos = zStart + (pinDef.idx * zStep);
+        pinMesh.position.set(xPos, 0.7, zPos);
+        pinMesh.userData = { isPin: true, pinDef: pinDef };
+        interactiveMeshes.push(pinMesh);
+        group.add(pinMesh);
+
+        // Guardar posición mundial absoluta del pin
+        PIN_LOCATIONS["ESP32_" + pinDef.id] = new THREE.Vector3(
+          HARDWARE_POS.ESP32.x + xPos,
+          HARDWARE_POS.ESP32.y + 1.25,
+          HARDWARE_POS.ESP32.z + zPos
+        );
+      });
+
+      scene.add(group);
+    }
+
+    /* -------------------------------------------------------------
+       B. Pantalla 2.8" TFT LCD Shield (Lienzo CanvasTexture dinámico)
+       ------------------------------------------------------------- */
+    function buildTftShieldModel() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.TFT.x, HARDWARE_POS.TFT.y, HARDWARE_POS.TFT.z);
+
+      // PCB Shield Rojo/Azul de pantalla TFT
+      const pcbW = 9.5, pcbH = 0.25, pcbD = 13.5;
+      const pcbGeo = new THREE.BoxGeometry(pcbW, pcbH, pcbD);
+      const pcbMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 });
+      const pcb = new THREE.Mesh(pcbGeo, pcbMat);
+      pcb.castShadow = true;
+      group.add(pcb);
+
+      // Marco del display de vidrio
+      const bezelGeo = new THREE.BoxGeometry(7.8, 0.35, 11.2);
+      const bezelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+      const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+      bezel.position.set(0, 0.25, 0);
+      group.add(bezel);
+
+      // Lienzo 2D para la CanvasTexture de alta resolución (320x240 escalado a 640x480 para nitidez)
+      tftCanvas = document.createElement('canvas');
+      tftCanvas.width = 640;
+      tftCanvas.height = 480;
+      tftContext = tftCanvas.getContext('2d');
+
+      tftTexture = new THREE.CanvasTexture(tftCanvas);
+      tftTexture.minFilter = THREE.LinearFilter;
+      tftTexture.magFilter = THREE.LinearFilter;
+
+      const screenGeo = new THREE.PlaneGeometry(7.2, 10.4);
+      const screenMat = new THREE.MeshBasicMaterial({ map: tftTexture });
+      tftScreenMesh = new THREE.Mesh(screenGeo, screenMat);
+      tftScreenMesh.rotation.x = -Math.PI / 2;
+      tftScreenMesh.position.set(0, 0.46, 0);
+      group.add(tftScreenMesh);
+
+      // Cabecera de pines de control y bus de 8 bits al borde derecho del Shield
+      const pinHeaderGeo = new THREE.BoxGeometry(0.5, 0.5, 12.0);
+      const pinHeaderMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+      const header = new THREE.Mesh(pinHeaderGeo, pinHeaderMat);
+      header.position.set(4.3, 0.4, 0);
+      group.add(header);
+
+      // Mapear pines del TFT Shield para cables
+      const tftPinNames = [
+        "5V", "GND", "LCD_RD", "LCD_RST", "LCD_CS", "LCD_RS", "LCD_WR",
+        "LCD_D0", "LCD_D1", "LCD_D2", "LCD_D3", "LCD_D4", "LCD_D5", "LCD_D6", "LCD_D7"
+      ];
+      const zStart = -5.2;
+      const zStep = 10.4 / (tftPinNames.length - 1);
+
+      tftPinNames.forEach((pinName, idx) => {
+        const pinMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.9, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 })
+        );
+        const zPos = zStart + (idx * zStep);
+        pinMesh.position.set(4.3, 0.8, zPos);
+        group.add(pinMesh);
+
+        PIN_LOCATIONS["TFT_" + pinName] = new THREE.Vector3(
+          HARDWARE_POS.TFT.x + 4.3,
+          HARDWARE_POS.TFT.y + 1.25,
+          HARDWARE_POS.TFT.z + zPos
+        );
+      });
+
+      scene.add(group);
+      renderTftScreen(); // Primer render
+    }
+
+    // Renderizado dinámico del Canvas del TFT (320x240 aspecto)
+    function renderTftScreen() {
+      if (!tftContext) return;
+      const ctx = tftContext;
+      const w = tftCanvas.width;
+      const h = tftCanvas.height;
+
+      // Fondo oscuro UI
+      ctx.fillStyle = '#050b14';
+      ctx.fillRect(0, 0, w, h);
+
+      // Barra superior con gradiente
+      const gradHeader = ctx.createLinearGradient(0, 0, w, 0);
+      gradHeader.addColorStop(0, '#0284c7');
+      gradHeader.addColorStop(1, '#0f172a');
+      ctx.fillStyle = gradHeader;
+      ctx.fillRect(0, 0, w, 56);
+
+      // Título y reloj
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px Inter, sans-serif';
+      ctx.fillText('ESP32 SECURE-ACCESS OS', 20, 36);
+
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+      ctx.font = '600 20px "Fira Code", monospace';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(timeStr, w - 120, 36);
+
+      // Tarjeta de estado central
+      let stateBg = '#0f172a';
+      let stateBorder = '#38bdf8';
+      let stateTitle = 'ESTADO: REPOSO';
+      let stateSub = 'Acerque tarjeta RFID o ingrese PIN';
+      let stateIconColor = '#38bdf8';
+
+      if (currentState === SYSTEM_STATES.ENTERING_PIN) {
+        stateBg = '#1e293b';
+        stateBorder = '#f59e0b';
+        stateTitle = 'INGRESANDO PIN:';
+        stateSub = enteredPin.length > 0 ? enteredPin.replace(/./g, '● ') : 'Presione 0-9 y luego #';
+        stateIconColor = '#f59e0b';
+      } else if (currentState === SYSTEM_STATES.GRANTED) {
+        stateBg = '#064e3b';
+        stateBorder = '#10b981';
+        stateTitle = '¡ACCESO CONCEDIDO!';
+        stateSub = 'Bienvenido: Ing. Juan Pérez\nAbriendo chapa eléctrica...';
+        stateIconColor = '#34d399';
+      } else if (currentState === SYSTEM_STATES.DENIED) {
+        stateBg = '#7f1d1d';
+        stateBorder = '#ef4444';
+        stateTitle = 'ACCESO DENEGADO';
+        stateSub = `Credenciales incorrectas\nIntentos restantes: ${MAX_FAILED_ATTEMPTS - failedAttempts}`;
+        stateIconColor = '#f87171';
+      } else if (currentState === SYSTEM_STATES.LOCKED) {
+        stateBg = '#450a0a';
+        stateBorder = '#dc2626';
+        stateTitle = '¡SISTEMA BLOQUEADO!';
+        stateSub = `Seguridad activada por reintentos\nEspere: ${lockoutRemaining} segundos`;
+        stateIconColor = '#ef4444';
+      }
+
+      // Dibujar caja de estado
+      ctx.fillStyle = stateBg;
+      ctx.strokeStyle = stateBorder;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(40, 90, w - 80, 240, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // Icono / Título
+      ctx.fillStyle = stateIconColor;
+      ctx.font = 'bold 30px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(stateTitle, w / 2, 160);
+
+      // Subtexto explicativo
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '500 22px Inter, sans-serif';
+      const lines = stateSub.split('\n');
+      lines.forEach((l, i) => {
+        ctx.fillText(l, w / 2, 215 + (i * 32));
+      });
+      ctx.textAlign = 'left';
+
+      // Barra de progreso si está desbloqueado
+      if (currentState === SYSTEM_STATES.GRANTED) {
+        const pct = Math.max(0, lockTimerSeconds / unlockDuration);
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillRect(80, 280, w - 160, 14);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(80, 280, (w - 160) * (1 - pct), 14);
+      }
+
+      // Panel inferior de telemetría en el TFT
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(0, 360, w, 120);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px "Fira Code", monospace';
+      ctx.fillText(`SPI RFID: ONLINE [IRQ:OK]  |  GPIO TX0: ${currentState === SYSTEM_STATES.GRANTED ? 'HIGH (1)' : 'LOW (0)'}`, 25, 395);
+      ctx.fillText(`BUS PARALELO 8b: D0..D7 ACTIVO  |  FPS: 60  |  HEAP: 284KB`, 25, 425);
+      ctx.fillText(`CHAPA 12V: ${currentState === SYSTEM_STATES.GRANTED ? 'DESENCLAVADA [ABIERTA]' : 'ENCLAVADA [CERRADA]'}`, 25, 455);
+
+      if (tftTexture) tftTexture.needsUpdate = true;
+    }
+
+    /* -------------------------------------------------------------
+       C. Teclado Matricial 4x4 (0-9, A-D, *, #) interactivo en 3D
+       ------------------------------------------------------------- */
+    function createKeyCapTexture(label, bgColorHex, fgColorHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgColorHex;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 116, 116);
+      ctx.fillStyle = fgColorHex;
+      ctx.font = 'bold 68px "Fira Code", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 64, 64);
+      const texture = new THREE.CanvasTexture(canvas);
+      return texture;
+    }
+
+    function buildKeypadModel() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.KEYPAD.x, HARDWARE_POS.KEYPAD.y, HARDWARE_POS.KEYPAD.z);
+
+      // Base del teclado de membrana
+      const baseGeo = new THREE.BoxGeometry(9.0, 0.35, 10.5);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.castShadow = true;
+      group.add(base);
+
+      // Teclas 4x4
+      const keyLayout = [
+        ['1', '2', '3', 'A'],
+        ['4', '5', '6', 'B'],
+        ['7', '8', '9', 'C'],
+        ['*', '0', '#', 'D']
+      ];
+
+      const keyW = 1.6, keyH = 0.45, keyD = 1.6;
+      const startX = -2.7, startZ = -3.2;
+      const stepX = 1.8, stepZ = 1.8;
+
+      keyLayout.forEach((row, r) => {
+        row.forEach((val, c) => {
+          const keyGeo = new THREE.BoxGeometry(keyW, keyH, keyD);
+          let keyColor = 0x334155;
+          let hexBg = '#1e293b';
+          let hexFg = '#ffffff';
+          if (val === '*' || val === '#') { keyColor = 0xd97706; hexBg = '#b45309'; hexFg = '#fef08a'; }
+          if (['A','B','C','D'].includes(val)) { keyColor = 0x0284c7; hexBg = '#0369a1'; hexFg = '#bae6fd'; }
+
+          const keyMat = new THREE.MeshStandardMaterial({
+            color: keyColor,
+            roughness: 0.4,
+            metalness: 0.1
+          });
+          const keyMesh = new THREE.Mesh(keyGeo, keyMat);
+          const kx = startX + (c * stepX);
+          const kz = startZ + (r * stepZ);
+          keyMesh.position.set(kx, 0.4, kz);
+
+          // Rótulo impreso visible en la superficie de la tecla
+          const capGeo = new THREE.PlaneGeometry(keyW * 0.88, keyD * 0.88);
+          const capMat = new THREE.MeshBasicMaterial({
+            map: createKeyCapTexture(val, hexBg, hexFg)
+          });
+          const capPlane = new THREE.Mesh(capGeo, capMat);
+          capPlane.rotation.x = -Math.PI / 2;
+          capPlane.position.y = (keyH / 2) + 0.01;
+          keyMesh.add(capPlane);
+          
+          keyMesh.userData = {
+            isKeypadKey: true,
+            keyValue: val,
+            defaultY: 0.4,
+            action: () => handleKeypadPress(val)
+          };
+
+          keypadButtonMeshes[val] = keyMesh;
+          interactiveMeshes.push(keyMesh);
+          group.add(keyMesh);
+        });
+      });
+
+      // Conector de cinta plana de 8 pines (Filas R1..R4 y Columnas C1..C4)
+      const connGeo = new THREE.BoxGeometry(7.5, 0.4, 0.6);
+      const connMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+      const conn = new THREE.Mesh(connGeo, connMat);
+      conn.position.set(0, 0.35, 4.8);
+      group.add(conn);
+
+      const keypadPinNames = ["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"];
+      const pStartX = -2.8;
+      const pStepX = 5.6 / 7;
+
+      keypadPinNames.forEach((pinName, idx) => {
+        const pinMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.8, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 })
+        );
+        const px = pStartX + (idx * pStepX);
+        pinMesh.position.set(px, 0.6, 4.8);
+        group.add(pinMesh);
+
+        PIN_LOCATIONS["KEYPAD_" + pinName] = new THREE.Vector3(
+          HARDWARE_POS.KEYPAD.x + px,
+          HARDWARE_POS.KEYPAD.y + 1.1,
+          HARDWARE_POS.KEYPAD.z + 4.8
+        );
+      });
+
+      scene.add(group);
+    }
+
+    /* -------------------------------------------------------------
+       D. Lector RFID MFRC522 y Tarjetas Simuladas
+       ------------------------------------------------------------- */
+    function buildRfidReaderModel() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.RFID.x, HARDWARE_POS.RFID.y, HARDWARE_POS.RFID.z);
+
+      // PCB Azul MFRC522
+      const pcbW = 6.2, pcbH = 0.22, pcbD = 8.8;
+      const pcbGeo = new THREE.BoxGeometry(pcbW, pcbH, pcbD);
+      const pcbMat = new THREE.MeshStandardMaterial({ color: 0x0055aa, roughness: 0.5 });
+      const pcb = new THREE.Mesh(pcbGeo, pcbMat);
+      pcb.castShadow = true;
+      group.add(pcb);
+
+      // Serigrafía espiral de antena RFID grabada en la PCB
+      const antennaGeo = new THREE.RingGeometry(1.2, 2.4, 32);
+      const antennaMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const antenna = new THREE.Mesh(antennaGeo, antennaMat);
+      antenna.rotation.x = -Math.PI / 2;
+      antenna.position.set(0, 0.13, 1.2);
+      group.add(antenna);
+
+      // Chip MFRC522 IC y oscilador de cuarzo 13.56 MHz
+      const icGeo = new THREE.BoxGeometry(1.2, 0.18, 1.2);
+      const icMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+      const ic = new THREE.Mesh(icGeo, icMat);
+      ic.position.set(0, 0.2, -1.8);
+      group.add(ic);
+
+      const crystalGeo = new THREE.BoxGeometry(1.0, 0.25, 0.5);
+      const crystalMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9 });
+      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+      crystal.position.set(1.5, 0.2, -1.8);
+      group.add(crystal);
+
+      // Pines de conexión en ángulo recto (8 pines: SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V)
+      const rfidPinNames = ["SDA", "SCK", "MOSI", "MISO", "IRQ", "GND", "RST", "3V3"];
+      const pStartX = -2.4;
+      const pStepX = 4.8 / 7;
+
+      rfidPinNames.forEach((pinName, idx) => {
+        const pinMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.8, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 })
+        );
+        const px = pStartX + (idx * pStepX);
+        pinMesh.position.set(px, 0.6, -4.0);
+        group.add(pinMesh);
+
+        PIN_LOCATIONS["RFID_" + pinName] = new THREE.Vector3(
+          HARDWARE_POS.RFID.x + px,
+          HARDWARE_POS.RFID.y + 1.1,
+          HARDWARE_POS.RFID.z - 4.0
+        );
+      });
+
+      scene.add(group);
+
+      // Tarjetas RFID 3D colocadas a un lado
+      buildRfidCards3D();
+    }
+
+    function createRfidCardTexture(title, uid, isAuth) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 384;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = isAuth ? '#f8fafc' : '#7f1d1d';
+      ctx.fillRect(0, 0, 256, 384);
+
+      // Marco
+      ctx.strokeStyle = isAuth ? '#10b981' : '#ef4444';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 240, 368);
+
+      // Encabezado
+      ctx.fillStyle = isAuth ? '#0f172a' : '#ffffff';
+      ctx.font = 'bold 18px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 128, 48);
+
+      // Chip Inteligente RFID
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(40, 75, 50, 40);
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(40, 75, 50, 40);
+
+      // Ondas RF
+      ctx.strokeStyle = isAuth ? '#10b981' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(190, 95, 12, -0.6, 0.6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(190, 95, 20, -0.6, 0.6);
+      ctx.stroke();
+
+      // Nivel de autorización
+      ctx.fillStyle = isAuth ? '#059669' : '#f87171';
+      ctx.font = 'bold 14px "Inter", sans-serif';
+      ctx.fillText(isAuth ? 'NIVEL DE SEGURIDAD 5' : 'ACCESO RESTRINGIDO', 128, 175);
+
+      // UID Impreso en serigrafía
+      ctx.fillStyle = isAuth ? '#0f172a' : '#ffffff';
+      ctx.font = 'bold 20px "Fira Code", monospace';
+      ctx.fillText(uid, 128, 220);
+
+      ctx.font = '12px "Inter", sans-serif';
+      ctx.fillStyle = isAuth ? '#64748b' : '#fca5a5';
+      ctx.fillText('MFRC522 ISO/IEC 14443A', 128, 330);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    }
+
+    function buildRfidCards3D() {
+      // 1. Tarjeta Autorizada (Blanca con verde)
+      const cardGeo = new THREE.BoxGeometry(5.4, 0.1, 8.5);
+      const authMat = new THREE.MeshStandardMaterial({
+        map: createRfidCardTexture('PASE AUTORIZADO', masterUid, true),
+        roughness: 0.3
+      });
+      cardAuthorizedMesh = new THREE.Mesh(cardGeo, authMat);
+      cardAuthorizedMesh.position.set(HARDWARE_POS.RFID.x - 7.5, 0.5, HARDWARE_POS.RFID.z + 1.5);
+      cardAuthorizedMesh.rotation.y = 0.15;
+      cardAuthorizedMesh.userData = {
+        isRfidCard: true,
+        authorized: true,
+        originPos: cardAuthorizedMesh.position.clone(),
+        action: () => simulateRfidSwipe(true)
+      };
+      interactiveMeshes.push(cardAuthorizedMesh);
+      scene.add(cardAuthorizedMesh);
+
+      // 2. Tarjeta No Autorizada (Roja / Denegada)
+      const unauthMat = new THREE.MeshStandardMaterial({
+        map: createRfidCardTexture('NO AUTORIZADA', '44:F1:8A:90', false),
+        roughness: 0.4
+      });
+      cardUnauthorizedMesh = new THREE.Mesh(cardGeo, unauthMat);
+      cardUnauthorizedMesh.position.set(HARDWARE_POS.RFID.x - 7.5, 0.5, HARDWARE_POS.RFID.z - 7.5);
+      cardUnauthorizedMesh.rotation.y = -0.2;
+      cardUnauthorizedMesh.userData = {
+        isRfidCard: true,
+        authorized: false,
+        originPos: cardUnauthorizedMesh.position.clone(),
+        action: () => simulateRfidSwipe(false)
+      };
+      interactiveMeshes.push(cardUnauthorizedMesh);
+      scene.add(cardUnauthorizedMesh);
+    }
+
+    /* -------------------------------------------------------------
+       E. Módulo Relé de 1 Canal (5V)
+       ------------------------------------------------------------- */
+    function createRelaySongleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SONGLE', 128, 55);
+
+      ctx.font = 'bold 20px "Fira Code", monospace';
+      ctx.fillText('SRD-05VDC-SL-C', 128, 95);
+
+      ctx.font = '16px "Fira Code", monospace';
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillText('10A 250VAC  10A 125VAC', 128, 140);
+      ctx.fillText('10A 30VDC   10A 28VDC', 128, 175);
+      ctx.fillText('CONTROL 5V / 12V LOAD', 128, 215);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    }
+
+    function buildRelayModuleModel() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.RELAY.x, HARDWARE_POS.RELAY.y, HARDWARE_POS.RELAY.z);
+
+      // PCB Relé (Azul / Negro)
+      const pcbGeo = new THREE.BoxGeometry(5.2, 0.22, 6.8);
+      const pcbMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+      const pcb = new THREE.Mesh(pcbGeo, pcbMat);
+      pcb.castShadow = true;
+      group.add(pcb);
+
+      // Cubo Azul Songle Relay (SRD-05VDC-SL-C) con serigrafía en la cara superior
+      const cubeGeo = new THREE.BoxGeometry(3.6, 2.5, 3.2);
+      const cubeMat = new THREE.MeshStandardMaterial({
+        map: createRelaySongleTexture(),
+        roughness: 0.35
+      });
+      const cube = new THREE.Mesh(cubeGeo, cubeMat);
+      cube.position.set(0, 1.35, -0.6);
+      cube.castShadow = true;
+      group.add(cube);
+
+      // Bornera de tornillos azul de 3 contactos (NO, COM, NC)
+      const termGeo = new THREE.BoxGeometry(3.6, 1.4, 1.8);
+      const termMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a });
+      const term = new THREE.Mesh(termGeo, termMat);
+      term.position.set(0, 0.8, -2.4);
+      group.add(term);
+
+      // Pines de la bornera (Tornillos metálicos)
+      const screwGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.4, 16);
+      const screwMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9 });
+      
+      const termNames = ["NO", "COM", "NC"];
+      const termPositions = [-1.1, 0, 1.1];
+      termPositions.forEach((tx, i) => {
+        const screw = new THREE.Mesh(screwGeo, screwMat);
+        screw.position.set(tx, 1.5, -2.4);
+        group.add(screw);
+
+        PIN_LOCATIONS["RELAY_TERM_" + termNames[i]] = new THREE.Vector3(
+          HARDWARE_POS.RELAY.x + tx,
+          HARDWARE_POS.RELAY.y + 1.8,
+          HARDWARE_POS.RELAY.z - 2.4
+        );
+      });
+
+      // Pines de entrada lógica (VCC, GND, IN)
+      const relayPinNames = ["VCC", "GND", "IN"];
+      const pinPositions = [-0.8, 0, 0.8];
+      pinPositions.forEach((px, i) => {
+        const pinMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.8, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 })
+        );
+        pinMesh.position.set(px, 0.6, 2.8);
+        group.add(pinMesh);
+
+        PIN_LOCATIONS["RELAY_" + relayPinNames[i]] = new THREE.Vector3(
+          HARDWARE_POS.RELAY.x + px,
+          HARDWARE_POS.RELAY.y + 1.1,
+          HARDWARE_POS.RELAY.z + 2.8
+        );
+      });
+
+      // LEDs indicadores del Relé: Power (Rojo) y Activo (Verde)
+      const ledGeo = new THREE.BoxGeometry(0.3, 0.15, 0.3);
+      const pwrLed = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      pwrLed.position.set(-1.4, 0.25, 1.8);
+      group.add(pwrLed);
+
+      relayLedActive = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0x064e3b }));
+      relayLedActive.position.set(1.4, 0.25, 1.8);
+      group.add(relayLedActive);
+
+      scene.add(group);
+    }
+
+    /* -------------------------------------------------------------
+       F. Chapa Eléctrica (Solenoid Lock 12V con Pestillo Móvil)
+       ------------------------------------------------------------- */
+    function buildElectricStrikeModel() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.LOCK.x, HARDWARE_POS.LOCK.y, HARDWARE_POS.LOCK.z);
+
+      // Cuerpo metálico de la cerradura eléctrica
+      const bodyGeo = new THREE.BoxGeometry(6.4, 4.0, 5.0);
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        metalness: 0.85,
+        roughness: 0.35
+      });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.position.set(0, 2.0, 0);
+      body.castShadow = true;
+      group.add(body);
+
+      // Placa frontal de montaje
+      const faceCanvas = document.createElement('canvas');
+      faceCanvas.width = 128;
+      faceCanvas.height = 256;
+      const fctx = faceCanvas.getContext('2d');
+      fctx.fillStyle = '#64748b';
+      fctx.fillRect(0, 0, 128, 256);
+      fctx.fillStyle = '#ffffff';
+      fctx.font = 'bold 16px "Fira Code", monospace';
+      fctx.textAlign = 'center';
+      fctx.fillText('CHAPA 12V', 64, 40);
+      fctx.fillText('SOLENOID', 64, 65);
+      fctx.font = '12px "Inter", sans-serif';
+      fctx.fillStyle = '#cbd5e1';
+      fctx.fillText('FAIL SECURE', 64, 230);
+      const faceTex = new THREE.CanvasTexture(faceCanvas);
+
+      const faceGeo = new THREE.BoxGeometry(0.4, 5.5, 7.5);
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: faceTex,
+        metalness: 0.8,
+        roughness: 0.3
+      });
+      const face = new THREE.Mesh(faceGeo, faceMat);
+      face.position.set(-3.3, 2.0, 0);
+      group.add(face);
+
+      // Pestillo / Lengüeta mecánica retráctil (se anima al abrir la chapa)
+      const latchGeo = new THREE.BoxGeometry(2.2, 1.8, 2.0);
+      const latchMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.95, roughness: 0.15 });
+      lockLatchMesh = new THREE.Mesh(latchGeo, latchMat);
+      // Posición extendida (cerrada): sale hacia la izquierda
+      lockLatchMesh.position.set(-4.0, 2.0, 0);
+      lockLatchMesh.castShadow = true;
+      group.add(lockLatchMesh);
+
+      // LED indicador de estado del pestillo
+      const ledGeo = new THREE.SphereGeometry(0.3, 16, 16);
+      lockLedMesh = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      lockLedMesh.position.set(-3.4, 4.2, 0);
+      group.add(lockLedMesh);
+
+      // Bornes de alimentación de la bobina de la chapa (+12V y GND)
+      PIN_LOCATIONS["LOCK_POS"] = new THREE.Vector3(
+        HARDWARE_POS.LOCK.x + 3.2,
+        HARDWARE_POS.LOCK.y + 2.5,
+        HARDWARE_POS.LOCK.z - 1.2
+      );
+      PIN_LOCATIONS["LOCK_NEG"] = new THREE.Vector3(
+        HARDWARE_POS.LOCK.x + 3.2,
+        HARDWARE_POS.LOCK.y + 2.5,
+        HARDWARE_POS.LOCK.z + 1.2
+      );
+
+      scene.add(group);
+    }
+
+    /* -------------------------------------------------------------
+       G. Fuente Externa 12V DC Adapter
+       ------------------------------------------------------------- */
+    function build12VPowerSupply() {
+      const group = new THREE.Group();
+      group.position.set(HARDWARE_POS.POWER.x, HARDWARE_POS.POWER.y, HARDWARE_POS.POWER.z);
+
+      // Caja del adaptador de 12V DC
+      const boxGeo = new THREE.BoxGeometry(7.0, 3.2, 5.0);
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
+      const box = new THREE.Mesh(boxGeo, boxMat);
+      box.position.set(0, 1.6, 0);
+      group.add(box);
+
+      // Terminales hembra / Bornes rojo y negro
+      const termGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.6, 16);
+      const posTerm = new THREE.Mesh(termGeo, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      posTerm.position.set(-1.6, 3.3, 0);
+      group.add(posTerm);
+
+      const negTerm = new THREE.Mesh(termGeo, new THREE.MeshBasicMaterial({ color: 0x111827 }));
+      negTerm.position.set(1.6, 3.3, 0);
+      group.add(negTerm);
+
+      PIN_LOCATIONS["EXT_12V_POS"] = new THREE.Vector3(
+        HARDWARE_POS.POWER.x - 1.6,
+        HARDWARE_POS.POWER.y + 3.6,
+        HARDWARE_POS.POWER.z
+      );
+      PIN_LOCATIONS["EXT_12V_NEG"] = new THREE.Vector3(
+        HARDWARE_POS.POWER.x + 1.6,
+        HARDWARE_POS.POWER.y + 3.6,
+        HARDWARE_POS.POWER.z
+      );
+
+      scene.add(group);
+    }
+
+    /* =====================================================================
+       5. MOTOR DE CABLEADO 3D (Curvas Catmull-Rom con TubeGeometry)
+       ===================================================================== */
+    // Definición de las 25 conexiones exactas solicitadas
+    const WIRE_DEFINITIONS = [
+      // 1. Alimentación
+      { from: "TFT_5V",      to: "ESP32_VIN",  color: 0xef4444, group: "power", name: "Alimentación TFT 5V -> ESP32 VIN" },
+      { from: "TFT_GND",     to: "ESP32_GND2", color: 0x1e293b, group: "power", name: "Tierra TFT GND -> ESP32 GND" },
+      { from: "TFT_LCD_RD",  to: "ESP32_3V3",  color: 0xf8fafc, group: "power", name: "TFT LCD_RD (Pullup) -> ESP32 3V3" },
+      { from: "RFID_3V3",    to: "ESP32_3V3",  color: 0xef4444, group: "power", name: "Alimentación RFID 3.3V -> ESP32 3V3" },
+      { from: "RFID_GND",    to: "ESP32_GND1", color: 0x1e293b, group: "power", name: "Tierra RFID GND -> ESP32 GND" },
+      { from: "RELAY_VCC",   to: "ESP32_VIN",  color: 0xef4444, group: "power", name: "Alimentación Relé VCC -> ESP32 VIN" },
+      { from: "RELAY_GND",   to: "ESP32_GND1", color: 0x1e293b, group: "power", name: "Tierra Relé GND -> ESP32 GND" },
+
+      // 2. Pantalla 2.8" TFT LCD Shield (Control + Bus 8 bits)
+      { from: "TFT_LCD_RST", to: "ESP32_D4",   color: 0xf472b6, group: "tft", name: "LCD_RST -> GPIO 4 (D4) [Rosa]" },
+      { from: "TFT_LCD_CS",  to: "ESP32_D5",   color: 0x92400e, group: "tft", name: "LCD_CS -> GPIO 5 (D5) [Marrón]" },
+      { from: "TFT_LCD_RS",  to: "ESP32_D2",   color: 0x9ca3af, group: "tft", name: "LCD_RS -> GPIO 2 (D2) [Gris]" },
+      { from: "TFT_LCD_WR",  to: "ESP32_D15",  color: 0xf97316, group: "tft", name: "LCD_WR -> GPIO 15 (D15) [Naranja]" },
+      { from: "TFT_LCD_D0",  to: "ESP32_D12",  color: 0x38bdf8, group: "tft", name: "LCD_D0 -> GPIO 12 (D12) [Azul claro]" },
+      { from: "TFT_LCD_D1",  to: "ESP32_D13",  color: 0x1d4ed8, group: "tft", name: "LCD_D1 -> GPIO 13 (D13) [Azul oscuro]" },
+      { from: "TFT_LCD_D2",  to: "ESP32_D26",  color: 0x4ade80, group: "tft", name: "LCD_D2 -> GPIO 26 (D26) [Verde claro]" },
+      { from: "TFT_LCD_D3",  to: "ESP32_D25",  color: 0x15803d, group: "tft", name: "LCD_D3 -> GPIO 25 (D25) [Verde oscuro]" },
+      { from: "TFT_LCD_D4",  to: "ESP32_TX2",  color: 0xfacc15, group: "tft", name: "LCD_D4 -> GPIO 17 (TX2) [Amarillo]" },
+      { from: "TFT_LCD_D5",  to: "ESP32_RX2",  color: 0xfb923c, group: "tft", name: "LCD_D5 -> GPIO 16 (RX2) [Naranja claro]" },
+      { from: "TFT_LCD_D6",  to: "ESP32_D27",  color: 0xa855f7, group: "tft", name: "LCD_D6 -> GPIO 27 (D27) [Violeta]" },
+      { from: "TFT_LCD_D7",  to: "ESP32_D14",  color: 0x4b5563, group: "tft", name: "LCD_D7 -> GPIO 14 (D14) [Gris oscuro]" },
+
+      // 3. Lector RFID MFRC522 (Bus SPI)
+      { from: "RFID_SDA",    to: "ESP32_D21",  color: 0x22c55e, group: "rfid", name: "RFID SDA(SS) -> GPIO 21 (D21) [Verde]" },
+      { from: "RFID_SCK",    to: "ESP32_D18",  color: 0x2563eb, group: "rfid", name: "RFID SCK -> GPIO 18 (D18) [Azul]" },
+      { from: "RFID_MOSI",   to: "ESP32_D23",  color: 0xeab308, group: "rfid", name: "RFID MOSI -> GPIO 23 (D23) [Amarillo]" },
+      { from: "RFID_MISO",   to: "ESP32_D19",  color: 0xf8fafc, group: "rfid", name: "RFID MISO -> GPIO 19 (D19) [Blanco]" },
+      { from: "RFID_RST",    to: "ESP32_D22",  color: 0xf97316, group: "rfid", name: "RFID RST -> GPIO 22 (D22) [Naranja]" },
+
+      // 4. Teclado Matricial 4x4 (Filas y Columnas)
+      { from: "KEYPAD_R1",   to: "ESP32_D32",  color: 0x94a3b8, group: "keypad", name: "Teclado R1 -> GPIO 32 [Gris]" },
+      { from: "KEYPAD_R2",   to: "ESP32_D33",  color: 0x8b5cf6, group: "keypad", name: "Teclado R2 -> GPIO 33 [Violeta]" },
+      { from: "KEYPAD_R3",   to: "ESP32_D34",  color: 0x64748b, group: "keypad", name: "Teclado R3 -> GPIO 34 [Gris]" },
+      { from: "KEYPAD_R4",   to: "ESP32_D35",  color: 0x7c3aed, group: "keypad", name: "Teclado R4 -> GPIO 35 [Violeta]" },
+      { from: "KEYPAD_C3",   to: "ESP32_VP",   color: 0x06b6d4, group: "keypad", name: "Teclado C3 -> Bus Multiplexado VP [Cian]" },
+      { from: "KEYPAD_C4",   to: "ESP32_VN",   color: 0x0284c7, group: "keypad", name: "Teclado C4 -> Bus Multiplexado VN [Azul]" },
+
+      // 5. Relé y Circuito Serie 12V con Chapa Eléctrica
+      { from: "RELAY_IN",        to: "ESP32_TX0",       color: 0x06b6d4, group: "relay", name: "Relé Control IN -> ESP32 TX0 (GPIO 1)" },
+      { from: "EXT_12V_POS",     to: "RELAY_TERM_COM",  color: 0xb91c1c, group: "relay", name: "12V DC (+) -> Relé COM (Circuito Potencia)" },
+      { from: "RELAY_TERM_NO",   to: "LOCK_POS",        color: 0xdc2626, group: "relay", name: "Relé NO -> Chapa Eléctrica (+)" },
+      { from: "LOCK_NEG",        to: "EXT_12V_NEG",     color: 0x111827, group: "relay", name: "Chapa Eléctrica (-) -> 12V DC (-) Retorno" }
+    ];
+
+    function createAllWires() {
+      allWireTubes.forEach(w => scene.remove(w.mesh));
+      allWireTubes = [];
+
+      WIRE_DEFINITIONS.forEach((wDef) => {
+        const p1 = PIN_LOCATIONS[wDef.from];
+        const p2 = PIN_LOCATIONS[wDef.to];
+
+        if (!p1 || !p2) {
+          console.warn("No se encontraron puntos para el cable:", wDef);
+          return;
+        }
+
+        // Crear curva natural con elevación y comba (droop de cable real)
+        const midPoint = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+        const dist = p1.distanceTo(p2);
+        
+        // Elevar y arquear suavemente
+        const liftY = Math.min(6.5, 1.5 + (dist * 0.14));
+        const control1 = new THREE.Vector3(
+          p1.x + (p2.x - p1.x) * 0.25,
+          p1.y + liftY,
+          p1.z + (p2.z - p1.z) * 0.25
+        );
+        const control2 = new THREE.Vector3(
+          p1.x + (p2.x - p1.x) * 0.75,
+          p2.y + liftY,
+          p1.z + (p2.z - p1.z) * 0.75
+        );
+
+        const curve = new THREE.CatmullRomCurve3([
+          p1.clone(),
+          control1,
+          midPoint.clone().setY(Math.max(p1.y, p2.y) + liftY * 0.8),
+          control2,
+          p2.clone()
+        ]);
+
+        const wireRadius = (wDef.group === "relay" && wDef.from.includes("12V")) ? 0.16 : 0.11;
+        const tubeGeo = new THREE.TubeGeometry(curve, 36, wireRadius, 8, false);
+        const tubeMat = new THREE.MeshStandardMaterial({
+          color: wDef.color,
+          roughness: 0.35,
+          metalness: 0.15,
+          transparent: true,
+          opacity: 0.95
+        });
+
+        const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+        tubeMesh.castShadow = true;
+        tubeMesh.userData = { isWire: true, wireDef: wDef };
+        interactiveMeshes.push(tubeMesh);
+        scene.add(tubeMesh);
+
+        allWireTubes.push({
+          mesh: tubeMesh,
+          def: wDef,
+          defaultColor: wDef.color,
+          defaultOpacity: 0.95
+        });
+      });
+
+      document.getElementById('wires-count').innerText = `${allWireTubes.length} cables conectados`;
+    }
+
+    /* =====================================================================
+       6. MOTOR DE AUDIO SINTETIZADO (Web Audio API)
+       ===================================================================== */
+    function getAudioContext() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.1) {
+      if (!audioEnabled) return;
+      try {
+        const ctx = getAudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function playKeypadTone(key) {
+      // Tonos DTMF interactivos para el teclado
+      const tones = {
+        '1': 697, '2': 770, '3': 852, 'A': 941,
+        '4': 697, '5': 770, '6': 852, 'B': 941,
+        '7': 697, '8': 770, '9': 852, 'C': 941,
+        '*': 941, '0': 770, '#': 852, 'D': 941
+      };
+      playTone(tones[key] || 800, 'triangle', 0.07, 0.12);
+    }
+
+    function playAccessGrantedSound() {
+      if (!audioEnabled) return;
+      playTone(523.25, 'sine', 0.12, 0.2); // C5
+      setTimeout(() => playTone(659.25, 'sine', 0.12, 0.2), 110); // E5
+      setTimeout(() => playTone(783.99, 'sine', 0.25, 0.25), 220); // G5
+      setTimeout(() => playTone(1046.50, 'sine', 0.35, 0.3), 350); // C6
+    }
+
+    function playAccessDeniedSound() {
+      if (!audioEnabled) return;
+      playTone(220, 'sawtooth', 0.2, 0.25);
+      setTimeout(() => playTone(180, 'sawtooth', 0.3, 0.3), 200);
+    }
+
+    function playLockoutAlarm() {
+      if (!audioEnabled) return;
+      playTone(880, 'square', 0.15, 0.18);
+      setTimeout(() => playTone(440, 'square', 0.15, 0.18), 160);
+    }
+
+    function playMechanicalSolenoidSound(isOpening) {
+      if (!audioEnabled) return;
+      // Sonido de "CLACK" mecánico del perno metálico
+      playTone(isOpening ? 120 : 80, 'triangle', 0.09, 0.4);
+    }
+
+    /* =====================================================================
+       7. LÓGICA DE CONTROL DE ACCESO Y MÁQUINA DE ESTADOS
+       ===================================================================== */
+    function handleKeypadPress(key) {
+      if (currentState === SYSTEM_STATES.LOCKED) {
+        logTerminal("[WARN] Teclado bloqueado. Seguridad activa.");
+        playAccessDeniedSound();
+        return;
+      }
+
+      // Animación 3D de pulsación física de tecla
+      animateKeyMesh(key);
+      playKeypadTone(key);
+
+      if (key === '*') {
+        // Borrar entrada
+        enteredPin = "";
+        currentState = SYSTEM_STATES.IDLE;
+        logTerminal("[KEYPAD] Buffer de PIN borrado (*)");
+        updateSystemUi();
+        return;
+      }
+
+      if (key === '#') {
+        // Validar PIN ingresado
+        if (enteredPin.length === 0) return;
+        logTerminal(`[KEYPAD] Verificando PIN: ${enteredPin.replace(/./g, '*')}`);
+        verifyPin(enteredPin);
+        return;
+      }
+
+      // Ingresar dígito
+      if (enteredPin.length < 8) {
+        enteredPin += key;
+        currentState = SYSTEM_STATES.ENTERING_PIN;
+        logTerminal(`[KEYPAD] Tecla: '${key}' | Longitud: ${enteredPin.length}`);
+        updateSystemUi();
+      }
+    }
+
+    function verifyPin(pinToTest) {
+      if (pinToTest === masterPin) {
+        grantAccess("PIN Válido");
+      } else {
+        denyAccess("PIN Incorrecto");
+      }
+      enteredPin = "";
+    }
+
+    function simulateRfidSwipe(isAuthorized) {
+      if (currentState === SYSTEM_STATES.LOCKED) {
+        logTerminal("[WARN] Lector RFID bloqueado. Tiempo de espera.");
+        playAccessDeniedSound();
+        return;
+      }
+
+      const cardMesh = isAuthorized ? cardAuthorizedMesh : cardUnauthorizedMesh;
+      const scannedUid = isAuthorized ? masterUid : "44:F1:8A:90";
+
+      // Animación suave de la tarjeta acercándose a la bobina del lector
+      animateRfidCardScan(cardMesh, () => {
+        playTone(1760, 'sine', 0.08, 0.2); // Beep de detección RFID
+        logTerminal(`[RFID-MFRC522] Tarjeta detectada en campo RF (13.56 MHz)`);
+        logTerminal(`[RFID-MFRC522] PICC UID leído: ${scannedUid}`);
+
+        if (isAuthorized) {
+          grantAccess(`RFID UID: ${scannedUid}`);
+        } else {
+          denyAccess(`RFID UID Desconocido: ${scannedUid}`);
+        }
+      });
+    }
+
+    function grantAccess(sourceMsg) {
+      failedAttempts = 0;
+      currentState = SYSTEM_STATES.GRANTED;
+      lockTimerSeconds = unlockDuration;
+
+      logTerminal(`[AUTH-OK] Acceso AUTORIZADO por [${sourceMsg}]`, '#34d399');
+      logTerminal(`[RELAY] GPIO 1 (TX0) -> SET HIGH (+3.3V) | Bobina 5V Energizada`, '#38bdf8');
+      logTerminal(`[CHAPA-12V] Solenoide activo. Pestillo RETRAÍDO durante ${unlockDuration}s`, '#38bdf8');
+
+      playAccessGrantedSound();
+      playMechanicalSolenoidSound(true);
+
+      // Activar físicamente relé y chapa
+      setHardwareLockState(true);
+      updateSystemUi();
+
+      if (stateTimeout) clearTimeout(stateTimeout);
+      stateTimeout = setTimeout(() => {
+        closeAccessLock();
+      }, unlockDuration * 1000);
+    }
+
+    function denyAccess(reasonMsg) {
+      failedAttempts++;
+      currentState = SYSTEM_STATES.DENIED;
+
+      logTerminal(`[AUTH-FAIL] Acceso DENEGADO [${reasonMsg}] | Fallo ${failedAttempts}/${MAX_FAILED_ATTEMPTS}`, '#f87171');
+      playAccessDeniedSound();
+      updateSystemUi();
+
+      if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+        triggerLockout();
+      } else {
+        if (stateTimeout) clearTimeout(stateTimeout);
+        stateTimeout = setTimeout(() => {
+          currentState = SYSTEM_STATES.IDLE;
+          updateSystemUi();
+        }, 2500);
+      }
+    }
+
+    function triggerLockout() {
+      currentState = SYSTEM_STATES.LOCKED;
+      lockoutRemaining = 10;
+      logTerminal(`[SECURITY-ALARM] 3 intentos fallidos consecutivos. SISTEMA BLOQUEADO 10s`, '#ef4444');
+      playLockoutAlarm();
+      updateSystemUi();
+
+      if (lockoutInterval) clearInterval(lockoutInterval);
+      lockoutInterval = setInterval(() => {
+        lockoutRemaining--;
+        if (lockoutRemaining % 2 === 0) playLockoutAlarm();
+        updateSystemUi();
+
+        if (lockoutRemaining <= 0) {
+          clearInterval(lockoutInterval);
+          failedAttempts = 0;
+          currentState = SYSTEM_STATES.IDLE;
+          logTerminal(`[SECURITY] Bloqueo finalizado. Sistema rearmado en REPOSO`, '#34d399');
+          updateSystemUi();
+        }
+      }, 1000);
+    }
+
+    function closeAccessLock() {
+      currentState = SYSTEM_STATES.IDLE;
+      logTerminal(`[RELAY] GPIO 1 (TX0) -> SET LOW (0V) | Relé Desactivado`);
+      logTerminal(`[CHAPA-12V] Retorno por resorte. Pestillo ENCLAVADO (Cerrado)`);
+      playMechanicalSolenoidSound(false);
+
+      setHardwareLockState(false);
+      updateSystemUi();
+    }
+
+    function setHardwareLockState(unlocked) {
+      // 1. Relé LED y Chapa
+      if (relayLedActive) {
+        relayLedActive.material.color.setHex(unlocked ? 0x10b981 : 0x064e3b);
+      }
+      if (lockLedMesh) {
+        lockLedMesh.material.color.setHex(unlocked ? 0x10b981 : 0xef4444);
+      }
+      if (esp32D2Led) {
+        esp32D2Led.material.color.setHex(unlocked ? 0x38bdf8 : 0x1e3a8a);
+      }
+
+      // 2. Animación física del pestillo retráctil (se retrae 1.2 unidades hacia adentro de la chapa)
+      if (lockLatchMesh) {
+        const targetX = unlocked ? -2.7 : -4.0;
+        new TWEEN_ANIM(lockLatchMesh.position, { x: targetX }, 250);
+      }
+
+      // 3. Actualizar estado en pines GPIO (TX0 = GPIO 1)
+      const txPin = ESP32_PINS.find(p => p.id === "TX0");
+      if (txPin) txPin.state = unlocked ? 1 : 0;
+      renderGpioTable();
+    }
+
+    function resetEsp32Hardware() {
+      playTone(400, 'sawtooth', 0.15, 0.3);
+      logTerminal(`\n================= REINICIO POR HARDWARE [EN PIN] =================`, '#fbbf24');
+      logTerminal(`[BOOT] ESP-ROM:esp32s2-rc4-20191025`);
+      logTerminal(`[BOOT] Chip Revision: 1 | 240MHz Dual-Core Xtensa LX6`);
+      logTerminal(`[INIT] SPI RFID MFRC522 listo en pines SCK:18, MISO:19, MOSI:23, SS:21, RST:22`);
+      logTerminal(`[INIT] Pantalla 2.8" TFT 8-Bit Bus paralelo montada correctamente`);
+      logTerminal(`[INIT] Teclado 4x4 inicializado | Chapa 12V Relé en reposo`);
+      logTerminal(`[SYS] Sistema listo. Esperando eventos...\n`);
+
+      enteredPin = "";
+      failedAttempts = 0;
+      if (lockoutInterval) clearInterval(lockoutInterval);
+      if (stateTimeout) clearTimeout(stateTimeout);
+      setHardwareLockState(false);
+      currentState = SYSTEM_STATES.IDLE;
+      updateSystemUi();
+    }
+
+    /* =====================================================================
+       8. ANIMACIONES Y TWEEN INTERACTIVO
+       ===================================================================== */
+    // Helper ligero de interpolación lineal para animaciones sin librerías externas pesadas
+    const activeTweens = [];
+    class TWEEN_ANIM {
+      constructor(object, targetProps, duration, onComplete = null) {
+        this.object = object;
+        this.startProps = {};
+        this.targetProps = targetProps;
+        for (let k in targetProps) {
+          this.startProps[k] = object[k];
+        }
+        this.duration = duration;
+        this.startTime = performance.now();
+        this.onComplete = onComplete;
+        activeTweens.push(this);
+      }
+      update(now) {
+        const elapsed = now - this.startTime;
+        const progress = Math.min(1, elapsed / this.duration);
+        // Función easing cubic out
+        const ease = 1 - Math.pow(1 - progress, 3);
+
+        for (let k in this.targetProps) {
+          this.object[k] = this.startProps[k] + (this.targetProps[k] - this.startProps[k]) * ease;
+        }
+
+        if (progress >= 1) {
+          if (this.onComplete) this.onComplete();
+          return true; // Finalizado
+        }
+        return false;
+      }
+    }
+
+    function animateKeyMesh(val) {
+      const mesh = keypadButtonMeshes[val];
+      if (!mesh) return;
+      mesh.position.y = mesh.userData.defaultY - 0.2;
+      mesh.material.color.setHex(0x38bdf8);
+      setTimeout(() => {
+        mesh.position.y = mesh.userData.defaultY;
+        let origColor = 0x334155;
+        if (val === '*' || val === '#') origColor = 0xd97706;
+        if (['A','B','C','D'].includes(val)) origColor = 0x0284c7;
+        mesh.material.color.setHex(origColor);
+      }, 140);
+    }
+
+    function animateRfidCardScan(cardMesh, onScanCallback) {
+      if (!cardMesh) return;
+      const origin = cardMesh.userData.originPos;
+      const targetPos = {
+        x: HARDWARE_POS.RFID.x,
+        y: HARDWARE_POS.RFID.y + 1.8,
+        z: HARDWARE_POS.RFID.z + 1.0
+      };
+
+      // Mover hacia el lector
+      new TWEEN_ANIM(cardMesh.position, targetPos, 450, () => {
+        if (onScanCallback) onScanCallback();
+        // Esperar un instante y regresar a la bandeja
+        setTimeout(() => {
+          new TWEEN_ANIM(cardMesh.position, { x: origin.x, y: origin.y, z: origin.z }, 500);
+        }, 550);
+      });
+    }
+
+    /* =====================================================================
+       9. GESTIÓN DE VISTAS DE CÁMARA
+       ===================================================================== */
+    const CAMERA_PRESETS = {
+      iso:    { pos: [0, 32, 42],    target: [0, 0, 0] },
+      esp32:  { pos: [0, 14, 14],    target: [HARDWARE_POS.ESP32.x, 0.5, HARDWARE_POS.ESP32.z] },
+      tft:    { pos: [-18, 16, 12],  target: [HARDWARE_POS.TFT.x, 0.5, HARDWARE_POS.TFT.z] },
+      keypad: { pos: [19, 15, 18],   target: [HARDWARE_POS.KEYPAD.x, 0.5, HARDWARE_POS.KEYPAD.z] },
+      rfid:   { pos: [-15, 16, -7],  target: [HARDWARE_POS.RFID.x, 0.5, HARDWARE_POS.RFID.z] },
+      relay:  { pos: [22, 16, -7],   target: [22, 0.5, -16] },
+      top:    { pos: [0, 52, 0.1],   target: [0, 0, 0] }
+    };
+
+    function setCameraView(presetKey) {
+      const p = CAMERA_PRESETS[presetKey];
+      if (!p) return;
+
+      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+      if (event && event.currentTarget) event.currentTarget.classList.add('active');
+
+      new TWEEN_ANIM(camera.position, { x: p.pos[0], y: p.pos[1], z: p.pos[2] }, 800);
+      new TWEEN_ANIM(controls.target, { x: p.target[0], y: p.target[1], z: p.target[2] }, 800);
+    }
+
+    /* =====================================================================
+       10. FILTRADO Y GESTIÓN DE CABLES 3D
+       ===================================================================== */
+    let wiresVisible = true;
+
+    function filterWires(groupName, btnElement) {
+      document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+      if (btnElement) btnElement.classList.add('active');
+
+      allWireTubes.forEach(wire => {
+        if (groupName === 'all' || wire.def.group === groupName) {
+          wire.mesh.visible = wiresVisible;
+          wire.mesh.material.opacity = 0.95;
+          wire.mesh.material.color.setHex(wire.defaultColor);
+        } else {
+          // Atenuar cables que no pertenecen al grupo
+          wire.mesh.visible = wiresVisible;
+          wire.mesh.material.opacity = 0.15;
+          wire.mesh.material.color.setHex(0x334155);
+        }
+      });
+    }
+
+    function toggleWiresVisibility(btnElement) {
+      wiresVisible = !wiresVisible;
+      allWireTubes.forEach(w => w.mesh.visible = wiresVisible);
+      btnElement.innerText = wiresVisible ? "Ocultar Cables" : "Mostrar Cables";
+      btnElement.classList.toggle('active', !wiresVisible);
+    }
+
+    /* =====================================================================
+       11. HUD, MONITOR SERIAL Y UI
+       ===================================================================== */
+    function updateSystemUi() {
+      // Actualizar Pill superior
+      const badge = document.getElementById('status-badge');
+      const text = document.getElementById('status-text');
+      text.innerText = currentState;
+
+      badge.className = "system-status-pill";
+      if (currentState === SYSTEM_STATES.GRANTED) {
+        badge.style.borderColor = "#10b981";
+        badge.style.color = "#34d399";
+      } else if (currentState === SYSTEM_STATES.DENIED || currentState === SYSTEM_STATES.LOCKED) {
+        badge.style.borderColor = "#ef4444";
+        badge.style.color = "#f87171";
+      } else {
+        badge.style.borderColor = "rgba(16, 185, 129, 0.3)";
+        badge.style.color = "#34d399";
+      }
+
+      // Telemetría lateral
+      document.getElementById('val-fails').innerText = `${failedAttempts} / ${MAX_FAILED_ATTEMPTS}`;
+      const isUnlocked = (currentState === SYSTEM_STATES.GRANTED);
+      const lockVal = document.getElementById('val-lock-state');
+      lockVal.innerText = isUnlocked ? "DESBLOQUEADA" : "BLOQUEADA";
+      lockVal.style.color = isUnlocked ? "#34d399" : "#ef4444";
+
+      const doorIcon = document.getElementById('door-lock-icon');
+      const doorStatus = document.getElementById('door-status-text');
+      doorIcon.innerHTML = isUnlocked ? '<i class="fa-solid fa-lock-open"></i>' : '<i class="fa-solid fa-lock"></i>';
+      doorIcon.style.color = isUnlocked ? '#10b981' : '#ef4444';
+      doorStatus.innerText = isUnlocked ? 'Acceso Permitido (Abierto)' : 'Chapa Cerrada';
+
+      // Refrescar pantalla TFT 3D
+      renderTftScreen();
+    }
+
+    function renderGpioTable() {
+      const container = document.getElementById('gpio-table');
+      container.innerHTML = "";
+      ESP32_PINS.forEach(p => {
+        const row = document.createElement('div');
+        row.className = "gpio-row";
+        row.innerHTML = `
+          <span class="gpio-pin">${p.label}</span>
+          <span class="gpio-func">${p.desc}</span>
+          <span class="gpio-level ${p.state ? 'high' : 'low'}">${p.state ? 'HIGH' : 'LOW'}</span>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function logTerminal(msg, color = '#a7f3d0') {
+      const body = document.getElementById('term-logs');
+      const now = new Date();
+      const timeStamp = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+      const line = document.createElement('div');
+      line.style.color = color;
+      line.innerHTML = `<span style="color:#64748b;">[${timeStamp}]</span> ${msg}`;
+      body.appendChild(line);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function clearTerminal() {
+      document.getElementById('term-logs').innerHTML = "";
+      logTerminal("[TERMINAL] Registro limpio.");
+    }
+
+    function toggleTerminalSize() {
+      document.getElementById('serial-container').classList.toggle('minimized');
+    }
+
+    function handleTerminalCommand(e) {
+      if (e.key === 'Enter') {
+        const input = document.getElementById('term-input');
+        const cmd = input.value.trim();
+        if (!cmd) return;
+        logTerminal(`&gt; ${cmd}`, '#ffffff');
+        processTerminalCommand(cmd.toLowerCase());
+        input.value = "";
+      }
+    }
+
+    function processTerminalCommand(cmd) {
+      const parts = cmd.split(' ');
+      const action = parts[0];
+
+      switch(action) {
+        case 'help':
+          logTerminal("Comandos disponibles: help, unlock, lock, status, pin [num], uid [hex], reboot, clear");
+          break;
+        case 'unlock':
+          grantAccess("Comando UART");
+          break;
+        case 'lock':
+          closeAccessLock();
+          break;
+        case 'reboot':
+        case 'reset':
+          resetEsp32Hardware();
+          break;
+        case 'clear':
+          clearTerminal();
+          break;
+        case 'status':
+          logTerminal(`ESTADO: ${currentState} | PIN: ${masterPin} | UID: ${masterUid} | FALLOS: ${failedAttempts}`);
+          break;
+        case 'pin':
+          if (parts[1]) {
+            masterPin = parts[1];
+            logTerminal(`[CONFIG] Nuevo Master PIN configurado: ${masterPin}`, '#34d399');
+          } else {
+            logTerminal(`Uso: pin 1234`);
+          }
+          break;
+        case 'uid':
+          if (parts[1]) {
+            masterUid = parts[1].toUpperCase();
+            document.getElementById('lbl-auth-uid').innerText = masterUid;
+            logTerminal(`[CONFIG] Nuevo Master UID configurado: ${masterUid}`, '#34d399');
+          } else {
+            logTerminal(`Uso: uid 7A:C3:9B:12`);
+          }
+          break;
+        default:
+          logTerminal(`Comando desconocido: '${cmd}'. Escribe 'help' para ver la lista.`, '#f87171');
+      }
+    }
+
+    // Modal de Configuración
+    function openConfigModal() {
+      document.getElementById('cfg-pin').value = masterPin;
+      document.getElementById('cfg-uid').value = masterUid;
+      document.getElementById('cfg-duration').value = unlockDuration;
+      document.getElementById('config-modal').classList.add('open');
+    }
+
+    function closeConfigModal() {
+      document.getElementById('config-modal').classList.remove('open');
+    }
+
+    function saveConfiguration() {
+      const newPin = document.getElementById('cfg-pin').value.trim();
+      const newUid = document.getElementById('cfg-uid').value.trim().toUpperCase();
+      const newDur = parseInt(document.getElementById('cfg-duration').value);
+
+      if (newPin) masterPin = newPin;
+      if (newUid) {
+        masterUid = newUid;
+        document.getElementById('lbl-auth-uid').innerText = masterUid;
+      }
+      if (!isNaN(newDur) && newDur > 0) unlockDuration = newDur;
+
+      logTerminal(`[CONFIG] Ajustes actualizados: PIN=${masterPin}, UID=${masterUid}, Tiempo=${unlockDuration}s`, '#34d399');
+      closeConfigModal();
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      const btn = document.getElementById('audio-toggle-btn');
+      btn.innerHTML = audioEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
+      btn.style.color = audioEnabled ? 'var(--text-muted)' : '#ef4444';
+      logTerminal(`[AUDIO] Efectos de sonido: ${audioEnabled ? 'ACTIVADOS' : 'SILENCIADOS'}`);
+    }
+
+    /* =====================================================================
+       12. INTERACCIÓN CON EL PUNTERO (Raycasting en 3D)
+       ===================================================================== */
+    const tooltip = document.getElementById('tooltip-3d');
+
+    function onPointerMove(e) {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(interactiveMeshes);
+
+      if (intersects.length > 0) {
+        const item = intersects[0].object;
+        document.body.style.cursor = 'pointer';
+
+        if (item.userData.isPin) {
+          const p = item.userData.pinDef;
+          tooltip.style.display = 'block';
+          tooltip.style.left = e.clientX + 'px';
+          tooltip.style.top = e.clientY + 'px';
+          tooltip.innerText = `[PIN] ${p.label}: ${p.desc} (${p.state ? 'HIGH' : 'LOW'})`;
+        } else if (item.userData.isWire) {
+          const w = item.userData.wireDef;
+          tooltip.style.display = 'block';
+          tooltip.style.left = e.clientX + 'px';
+          tooltip.style.top = e.clientY + 'px';
+          tooltip.innerText = `[CABLE] ${w.name}`;
+        } else if (item.userData.isKeypadKey) {
+          tooltip.style.display = 'block';
+          tooltip.style.left = e.clientX + 'px';
+          tooltip.style.top = e.clientY + 'px';
+          tooltip.innerText = `Tecla '${item.userData.keyValue}' (Click para pulsar)`;
+        } else if (item.userData.isRfidCard) {
+          tooltip.style.display = 'block';
+          tooltip.style.left = e.clientX + 'px';
+          tooltip.style.top = e.clientY + 'px';
+          tooltip.innerText = item.userData.authorized ? `Tarjeta Maestra (${masterUid})` : `Tarjeta No Autorizada (44:F1:8A:90)`;
+        } else {
+          tooltip.style.display = 'none';
+        }
+      } else {
+        document.body.style.cursor = 'default';
+        tooltip.style.display = 'none';
+      }
+    }
+
+    function onPointerClick(e) {
+      // Ignorar clicks si provienen del HUD interactivo
+      if (e.target.closest('.interactive')) return;
+
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(interactiveMeshes);
+
+      if (intersects.length > 0) {
+        const item = intersects[0].object;
+        if (item.userData && typeof item.userData.action === 'function') {
+          item.userData.action();
+        }
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /* =====================================================================
+       13. BUCLE DE RENDERIZADO Y TICK PRINCIPAL
+       ===================================================================== */
+    let lastSecondTime = performance.now();
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+
+      // Actualizar tweens activos
+      for (let i = activeTweens.length - 1; i >= 0; i--) {
+        if (activeTweens[i].update(time)) {
+          activeTweens.splice(i, 1);
+        }
+      }
+
+      // Tick de cada segundo para relojes y contadores
+      if (time - lastSecondTime >= 1000) {
+        uptimeSeconds++;
+        const hh = String(Math.floor(uptimeSeconds / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((uptimeSeconds % 3600) / 60)).padStart(2, '0');
+        const ss = String(uptimeSeconds % 60).padStart(2, '0');
+        document.getElementById('val-uptime').innerText = `${hh}:${mm}:${ss}`;
+
+        if (currentState === SYSTEM_STATES.GRANTED && lockTimerSeconds > 0) {
+          lockTimerSeconds--;
+        }
+
+        renderTftScreen();
+        lastSecondTime = time;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /* =====================================================================
+       14. ARRANQUE DEL SISTEMA
+       ===================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      initThreeScene();
+      renderGpioTable();
+      updateSystemUi();
+      
+      // Mensaje de inicio en el monitor serial
+      logTerminal("[SISTEMA] Inicializando simulador 3D ESP32 DevKit V1...", '#38bdf8');
+      logTerminal("[HARDWARE] ESP32 DevKit V1 montado con serigrafía completa en 30 pines.");
+      logTerminal("[PANTALLA] CanvasTexture TFT 2.8\" renderizada a 640x480px.");
+      logTerminal("[CABLEADO] 25 cables físicos punto a punto generados correctamente.");
+      logTerminal("[LISTO] Utilice el teclado o acerque las tarjetas RFID para operar el sistema.", '#34d399');
+
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
