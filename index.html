@@ -1195,22 +1195,22 @@
         <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:12px; line-height:1.4;">
           Introduce aquí las credenciales de tu proyecto de Firebase (disponibles en <strong>Configuración del Proyecto &rarr; Tus apps &rarr; Web</strong> en Firebase Console). Si no las introduces, el sistema funciona en modo de <strong>Simulación Local Reactiva</strong> sin perder ninguna funcionalidad.
         </div>
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+        <div style="grid-template-columns: 1fr 1fr; gap:10px; display:grid;">
           <div class="form-group">
             <label style="font-size:0.72rem; color:var(--text-muted);">API Key (apiKey):</label>
-            <input type="text" id="fb-apiKey" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="AIzaSy...">
+            <input type="text" id="fb-apiKey" class="form-control" style="font-size:0.78rem; padding:6px 8px;" value="AIzaSyDPM_vZ78Fj5XykEeRSCrNhM0cI9IrdH00">
           </div>
           <div class="form-group">
             <label style="font-size:0.72rem; color:var(--text-muted);">Project ID (projectId):</label>
-            <input type="text" id="fb-projectId" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="mi-proyecto-esp32">
+            <input type="text" id="fb-projectId" class="form-control" style="font-size:0.78rem; padding:6px 8px;" value="esp32-control-acceso-fe402">
           </div>
           <div class="form-group">
             <label style="font-size:0.72rem; color:var(--text-muted);">Database URL (databaseURL):</label>
-            <input type="text" id="fb-databaseURL" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="https://mi-proyecto-default-rtdb.firebaseio.com">
+            <input type="text" id="fb-databaseURL" class="form-control" style="font-size:0.78rem; padding:6px 8px;" value="https://esp32-control-acceso-fe402-default-rtdb.firebaseio.com">
           </div>
           <div class="form-group">
             <label style="font-size:0.72rem; color:var(--text-muted);">Auth Domain (authDomain):</label>
-            <input type="text" id="fb-authDomain" class="form-control" style="font-size:0.78rem; padding:6px 8px;" placeholder="mi-proyecto.firebaseapp.com">
+            <input type="text" id="fb-authDomain" class="form-control" style="font-size:0.78rem; padding:6px 8px;" value="esp32-control-acceso-fe402.firebaseapp.com">
           </div>
         </div>
         <div class="modal-foot" style="margin-top:14px;">
@@ -1260,6 +1260,15 @@
     const FirebaseDatabaseService = {
       isOnline: false,
       db: null,
+      defaultConfig: {
+        apiKey: "AIzaSyDPM_vZ78Fj5XykEeRSCrNhM0cI9IrdH00",
+        authDomain: "esp32-control-acceso-fe402.firebaseapp.com",
+        databaseURL: "https://esp32-control-acceso-fe402-default-rtdb.firebaseio.com",
+        projectId: "esp32-control-acceso-fe402",
+        storageBucket: "esp32-control-acceso-fe402.firebasestorage.app",
+        messagingSenderId: "723925626679",
+        appId: "1:723925626679:web:8a1d89a2edb47481dbf4b2"
+      },
       users: [
         { id: "usr_1", name: "Ing. Juan Pérez", role: "SuperAdmin", pin: "1234", rfid: "7A:C3:9B:12", active: true },
         { id: "usr_2", name: "Lic. María Gómez", role: "Seguridad", pin: "5678", rfid: "8B:11:A2:33", active: true },
@@ -1269,19 +1278,13 @@
 
       init() {
         this.loadLocalData();
+        let cfg = this.defaultConfig;
         const savedCfg = localStorage.getItem('esp32_firebase_config');
         if (savedCfg) {
-          try {
-            const cfg = JSON.parse(savedCfg);
-            this.populateConfigFields(cfg);
-            this.connectFirebase(cfg);
-          } catch(e) {
-            console.warn("Error parseando configuración:", e);
-            this.setLocalMode();
-          }
-        } else {
-          this.setLocalMode();
+          try { cfg = JSON.parse(savedCfg); } catch(e) {}
         }
+        this.populateConfigFields(cfg);
+        this.connectFirebase(cfg);
         this.renderAll();
       },
 
